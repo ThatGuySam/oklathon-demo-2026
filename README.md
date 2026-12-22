@@ -5,7 +5,7 @@
 - `Why it matters:` The demo needs to work under venue lighting and recover from tracking loss.
 - `Go deeper:` [Project contract](PROJECT.md).
 
-The first experiment will turn a visitor’s movement into a projected visual response. This repository currently contains the setup and research workspace. There is no playable scene yet.
+This repository contains the setup guide and research. The following experiment is a proposal. There is no playable scene yet.
 
 ## Mac setup
 
@@ -16,7 +16,16 @@ The first experiment will turn a visitor’s movement into a projected visual re
 
 ## Research
 
-The [research directory](docs/research/) separates projection mapping, webcam interaction and agent tooling. Each investigation pairs its memo with a numbered source log.
+### First experiment
+
+Start with a single bright circle on a dark background. A visitor moves it with one hand to touch a projected target. This tests the full interaction without requiring a finished game.
+
+1. **Test the projection with a mouse.** Place the projector square to a flat wall. Display a grid, mark its corners and make sure the circle can reach all four. See the [projection review](docs/research/projection/memo.md) before choosing a warping tool.
+2. **Replace the mouse with a wrist point.** Run [hand tracking](https://developers.google.com/edge/mediapipe/solutions/vision/hand_landmarker) locally. Send coordinates and a tracking flag over [OSC](https://dev.epicgames.com/documentation/en-us/unreal-engine/osc-plugin-overview-for-unreal-engine) to Unreal on loopback. Keep camera frames in memory. Mirror the horizontal axis once if movement feels reversed. See the [webcam review](docs/research/webcam/memo.md).
+3. **Test failure in front of the projector.** Cover the lens of the webcam. The target should stop scoring while tracking is lost. Uncover it, check recovery and confirm the operator can switch back to mouse input.
+4. **Keep authoring tools out of the live demo.** Review [agent skills and integrations](docs/research/skills/memo.md) before connecting an agent to the editor. Test any write access on disposable content.
+
+Record the editor version, projector resolution, lighting, camera placement, response delay and restart behavior. A successful local build alone cannot establish how the demo feels in the room.
 
 ## Start here
 
