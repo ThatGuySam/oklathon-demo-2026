@@ -19,6 +19,34 @@ Baseline 6ea4566. The supplied oblique and elevation photos establish the repeat
 
 The first standalone calibration test exposed a target outside the projector footprint that the test expected to reject. Review the geometry and rerun before integration.
 
+### Integration, 2026-12-21 evening
+
+Environment: baseline 6ea4566 plus uncommitted project files, UE 5.9 from the launcher, macOS 27.2, Apple clang 21 with the macOS 27.3 SDK, FFmpeg 9.0.1.
+
+The build succeeds and the smoke test passes at 1280x720 and 1920x1080. Every view was inspected by eye at 1280x720 across the runs, and the preview panel at 1920x1080. Fixes made on the way:
+
+- Private `FFrameRate` clashed with the engine type. Apple's CarbonCore `FVector` clashed until the camera file included `Mac/MacSystemIncludes.h` first.
+- The smoke test passed while every label in the operator panel was missing. Canvas skips text without a `UFont`, so the HUD now uses the engine font. The smoke run now captures each panel.
+- Terminal declares no camera use, so the camera could never start from `Launch.command`. Normal launches now open the app bundle.
+- Unreal ignores a requested exit status on macOS. The launcher reads the smoke report instead.
+- Runtime logs went to `~/Library/Logs`. They now go to `Saved/Logs`.
+- The engine's MCP server tried to start with the show. It is now off for this project.
+
+| Proof | Result |
+|---|---|
+| `Saved/StarSmoke/20261221-203603` at 1280x720 | PASS. Recordings decode at 122 and 126 frames, 30 fps |
+| `Saved/StarSmoke/20261221-203726` at 1920x1080 | PASS. Recordings decode at 121 and 126 frames, 30 fps |
+| Panel shown before recording | Played back with no controls in the picture |
+| Corners saved, reset and reloaded | Unchanged |
+| Transparent logo, `Saved/StarSmoke/20261221-203430` | Transparency kept |
+| Normal launch through the app bundle | Reached the ready message and quit cleanly |
+
+Average frame rate during the 1080p recordings was about 102 to 112 fps over three seconds each. This is a log-based observation, not a benchmark.
+
+Still to do: real keyboard and mouse input, file dialogs, fullscreen on a second display, camera permission, camera calibration on a real wall, brightness, latency and a long run. The two `LogEnhancedInput` errors at startup come from the engine before the HUD starts and had no visible effect.
+
+### Calibration geometry
+
 The original negative test accidentally put corners outside the camera view. Separate synthetic checks now exercise camera limits and projector limits. All 26 assertions passed with Apple clang in C++20 mode, including a perspective test with maximum normalized corner error 0.00115. The Mac preflight passed for Metal and FFmpeg and blocked startup while Epic staged UE 5.9.
 
 ## Handoff for 2026-12-21

@@ -40,12 +40,12 @@ Read README.md for onboarding, AGENTS.md for contribution rules and docs/researc
 | `xcrun metal --version` | Check the Mac shader compiler | Compiler version |
 | `./Launch.command --check` | Inspect local prerequisites | Ready message |
 | `./Launch.command --build` | Compile StarSpaceEditor locally | Successful build |
-| `./Launch.command -StarSmoke` | Run the viewport test and write captures locally | Inspect Saved/StarSmoke and Saved/Movies |
+| `./Launch.command -StarSmoke` | Run the viewport test and write captures locally | Passed message, then inspect Saved/StarSmoke and Saved/Movies |
 | `./Launch.command` | Build and run the studio locally | The venue appears |
 
 ## Local runtime
 
-Run `./Launch.command` from this checkout. No port. Quit the StarSpace window to stop. Check `Saved/Logs/StarSpace.log` for runtime diagnostics. Use `./Launch.command --editor` to open Unreal Editor and press Play.
+Run `./Launch.command` from this checkout. StarSpace opens no port. The engine's MCP server is off in `Config/DefaultEditorPerProjectUserSettings.ini` and needs `-ModelContextProtocolStartServer`. Unreal starts its own local shader cache and trace helpers. Press Command-Q to stop. Check `Saved/Logs/StarSpace.log` for runtime diagnostics. Use `./Launch.command --editor` to open Unreal Editor and press Play.
 
 ## Environments and publication
 

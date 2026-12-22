@@ -21,7 +21,7 @@ StarSpace is a native Unreal Engine 5.9 app. It runs on **macOS only** today. Th
 ./Launch.command --editor   # build, then open Unreal Editor and press Play
 ```
 
-The first launch compiles shaders and takes longer. Set `UE_ROOT` if the engine is not in `/Users/Shared/Epic Games/UE_5.9`. Closing the Terminal window also quits the app.
+The first launch loads the new engine and compiles shaders, so it takes several minutes. Quit with **Command-Q**. Set `UE_ROOT` if the engine is not in `/Users/Shared/Epic Games/UE_5.9`. If something goes wrong, check `Saved/Logs/StarSpace.log`.
 
 ## Controls
 
@@ -71,7 +71,7 @@ Saved corners load automatically at the next launch.
 **With a camera.** This has passed synthetic geometry tests only. Try it on a real wall before relying on it.
 
 1. Put the window on the projector display. Fix the camera in place with the whole target area in view.
-2. Press **3**, then **C**. macOS asks for camera permission the first time.
+2. Press **3**, then **C**. macOS asks for camera permission for UnrealEditor the first time. Start the app with `Launch.command`, because running the engine binary directly from Terminal blocks the camera.
 3. Drag the four points to the target corners in the camera picture, clockwise from the top left.
 4. Press **Enter**. The projector shows black, then four white markers. Keep people out of the beam. **Esc** cancels.
 5. Check the result with **G**, adjust it by hand and press **S**.
@@ -170,9 +170,11 @@ These states are not interchangeable.
 
 ## Verification
 
-`./Launch.command -StarSmoke` runs the app through both views, writes
-screenshots and a result to `Saved/StarSmoke`, and saves two recordings to
-`Saved/Movies`. It never turns on a camera.
+`./Launch.command -StarSmoke` runs the app through every view, writes ten
+screenshots and a result to `Saved/StarSmoke`, saves two recordings to
+`Saved/Movies` and plays one back. It fails if the report does not say `PASS`.
+It cannot judge how the screen looks, so open the screenshots too. It never
+turns on a camera or changes your saved corners.
 
 `bash scripts/verify.sh` validates the starter contract, manifests, profile
 definitions, Bun tests, shell syntax, and pinned GitHub Action references.
