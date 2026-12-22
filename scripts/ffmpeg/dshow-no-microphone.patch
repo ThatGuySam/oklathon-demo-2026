@@ -1,0 +1,11 @@
+--- a/libavdevice/dshow.c
++++ b/libavdevice/dshow.c
+@@ -648,6 +648,8 @@
+     if (ret < S_OK && ret != AVERROR(EIO))
+         goto error;
+     ret = dshow_cycle_devices(avctx, devenum, AudioDevice, AudioSourceDevice, NULL, NULL, &device_list);
++    if (ret == AVERROR(EIO)) /* StarSpace, 2026-12-22: a PC without a microphone still has cameras. */
++        ret = 0;
+ 
+ error:
+     if (devenum)

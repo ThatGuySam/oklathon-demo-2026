@@ -1,0 +1,2 @@
+# These run in Git Bash on Windows, where Git may otherwise change the line ends and break them.
+* text eol=lf
