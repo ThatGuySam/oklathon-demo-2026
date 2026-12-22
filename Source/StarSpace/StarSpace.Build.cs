@@ -20,15 +20,12 @@ public class StarSpace : ModuleRules
 			"Slate",
 			"SlateCore",
 			"ApplicationCore",
-			"MediaAssets",
-			"MediaUtils",
 			"RenderCore",
 			"RHI",
 			"ImageWrapper",
 			"ImageCore",
 			"ProceduralMeshComponent",
-			"MovieSceneCapture",
-			"Projects"
+			"MovieSceneCapture"
 		});
 
 		if (Target.Platform == UnrealTargetPlatform.Mac)
