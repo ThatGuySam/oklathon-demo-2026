@@ -6,14 +6,12 @@ class UMaterialInterface;
 class UObject;
 class UTexture;
 
+// Unlit, two-sided, opaque surface materials from Content/Materials.
+// Packaged builds cannot compile a material graph, so scripts/unreal/make-materials.sh saves them as assets.
 namespace StarMaterials
 {
-	// Builds a transient unlit, two-sided, opaque surface material.
 	// Texture != nullptr: Emissive = Texture.RGB * VertexColor.RGB (projection).
 	// Texture == nullptr: Emissive = VertexColor.RGB (surroundings).
-	// Set the texture's SRGB and CompressionSettings first: the sampler type is fixed here.
-	// The returned material is not rooted; the caller must hold it in a UPROPERTY.
-	// Requires WITH_EDITOR (UnrealEditor -game); returns nullptr otherwise.
-	// Call at runtime (BeginPlay or later), never from a UObject constructor.
+	// The caller must hold the result in a UPROPERTY. Returns nullptr if the asset is missing.
 	UMaterialInterface* Create(UObject* Outer, UTexture* Texture);
 }

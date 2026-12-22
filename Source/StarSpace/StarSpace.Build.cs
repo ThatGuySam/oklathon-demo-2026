@@ -20,7 +20,6 @@ public class StarSpace : ModuleRules
 			"Slate",
 			"SlateCore",
 			"ApplicationCore",
-			"DesktopPlatform",
 			"MediaAssets",
 			"MediaUtils",
 			"RenderCore",
@@ -32,19 +31,16 @@ public class StarSpace : ModuleRules
 			"Projects"
 		});
 
-		if (Target.bBuildEditor)
-		{
-			PrivateDependencyModuleNames.Add("UnrealEd");
-		}
-
 		if (Target.Platform == UnrealTargetPlatform.Mac)
 		{
 			PublicFrameworks.AddRange(new string[]
 			{
+				"AppKit",
 				"AVFoundation",
 				"CoreVideo",
 				"CoreMedia",
-				"Foundation"
+				"Foundation",
+				"UniformTypeIdentifiers"
 			});
 		}
 	}

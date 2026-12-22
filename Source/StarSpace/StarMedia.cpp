@@ -1,19 +1,18 @@
 #include "StarMedia.h"
 
+#include "StarFileDialog.h"
+
 #include "Async/ParallelFor.h"
 #include "CanvasItem.h"
 #include "CanvasTypes.h"
 #include "Containers/Array.h"
-#include "DesktopPlatformModule.h"
 #include "Engine/Canvas.h"
 #include "Engine/World.h"
-#include "Framework/Application/SlateApplication.h"
 #include "HAL/CriticalSection.h"
 #include "HAL/Event.h"
 #include "HAL/PlatformProcess.h"
 #include "HAL/Runnable.h"
 #include "HAL/RunnableThread.h"
-#include "IDesktopPlatform.h"
 #include "ImageCore.h"
 #include "ImageUtils.h"
 #include "Kismet/KismetRenderingLibrary.h"
@@ -1099,25 +1098,12 @@ void FStarMedia::DrawLogo(UCanvas* Canvas) const
 		FLinearColor::White, SE_BLEND_AlphaComposite);
 }
 
-bool FStarMedia::PickFile(const FString& Title, const FString& Filter, FString& OutPath)
+bool FStarMedia::PickFile(const FString& Title, const TArray<FString>& Extensions, FString& OutPath)
 {
-	IDesktopPlatform* DesktopPlatform = FDesktopPlatformModule::Get();
-	if (!DesktopPlatform)
-	{
-		LastError = TEXT("File dialogs are unavailable");
-		return false;
-	}
-	const void* ParentWindow = FSlateApplication::IsInitialized()
-		? FSlateApplication::Get().FindBestParentWindowHandleForDialogs(nullptr)
-		: nullptr;
-	TArray<FString> Files;
-	if (!DesktopPlatform->OpenFileDialog(
-			ParentWindow, Title, LastDirectory, FString(), Filter, EFileDialogFlags::None, Files)
-		|| Files.Num() == 0)
+	if (!StarFileDialog::Open(Title, LastDirectory, Extensions, OutPath))
 	{
 		return false;
 	}
-	OutPath = FPaths::ConvertRelativePathToFull(Files[0]);
 	LastDirectory = FPaths::GetPath(OutPath);
 	return true;
 }
@@ -1126,8 +1112,8 @@ void FStarMedia::OpenVideo()
 {
 	FString Path;
 	if (PickFile(TEXT("Choose a video"),
-			TEXT("Video files|*.mp4;*.mov;*.m4v;*.mkv;*.webm;*.avi;*.mpg;*.mpeg;*.mts;*.m2ts;*.ts;*.wmv;*.flv;*.ogv;*.mxf;*.gif|")
-			TEXT("All files|*.*"),
+			{TEXT("mp4"), TEXT("mov"), TEXT("m4v"), TEXT("mkv"), TEXT("webm"), TEXT("avi"), TEXT("mpg"), TEXT("mpeg"),
+				TEXT("mts"), TEXT("m2ts"), TEXT("ts"), TEXT("wmv"), TEXT("flv"), TEXT("ogv"), TEXT("mxf"), TEXT("gif")},
 			Path))
 	{
 		LoadVideo(Path);
@@ -1137,7 +1123,7 @@ void FStarMedia::OpenVideo()
 void FStarMedia::OpenLogo()
 {
 	FString Path;
-	if (PickFile(TEXT("Choose a logo"), TEXT("PNG or JPEG images|*.png;*.jpg;*.jpeg"), Path))
+	if (PickFile(TEXT("Choose a logo"), {TEXT("png"), TEXT("jpg"), TEXT("jpeg")}, Path))
 	{
 		LoadLogo(Path);
 	}

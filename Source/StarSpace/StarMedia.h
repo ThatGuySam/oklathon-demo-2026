@@ -61,7 +61,7 @@ private:
 	void DrawGlints(UCanvas* Canvas) const;
 	void DrawOcean(UCanvas* Canvas) const;
 	void DrawLogo(UCanvas* Canvas) const;
-	bool PickFile(const FString& Title, const FString& Filter, FString& OutPath);
+	bool PickFile(const FString& Title, const TArray<FString>& Extensions, FString& OutPath);
 
 	TWeakObjectPtr<UWorld> WorldRef;
 	TStrongObjectPtr<UTextureRenderTarget2D> Target;
