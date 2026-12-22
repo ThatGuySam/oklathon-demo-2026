@@ -11,7 +11,7 @@ StarSpace is an Unreal Engine 5.9 app. It runs on **macOS only** today. The buil
 
 [Releases](https://github.com/ThatGuySam/oklathon-demo-2026/releases) have a ready-to-run app for **Apple silicon Macs on macOS 14 or later**. Nothing else has to be installed. Take version 0.1.1 or later, because 0.1.0 came without FFmpeg and cannot play or record video by itself.
 
-1. Download and unzip the macOS file, then move `StarSpace.app` to Applications.
+1. Download and unzip the macOS file, then move `StarSpace.app` to Applications. The terms are in `LICENSE.txt` beside it.
 2. Open it. macOS blocks it the first time because the app is not notarized by Apple. Go to **System Settings → Privacy & Security** and choose **Open Anyway**.
 3. Press **V** to choose a video.
 
@@ -28,6 +28,8 @@ The downloaded app keeps recordings in `~/Library/Application Support/Epic/StarS
 | iOS | Not built. Needs Epic's iOS component, a new video player because iOS cannot run FFmpeg, and touch controls |
 
 StarSpace uses Unreal® Engine. Unreal® is a trademark or registered trademark of Epic Games, Inc. in the United States of America and elsewhere.
+
+This software uses libraries from the [FFmpeg](https://ffmpeg.org) project under the [LGPLv2.1](https://www.gnu.org/licenses/old-licenses/lgpl-2.1.html). FFmpeg belongs to its authors, not to StarSpace. The [exact source and our build scripts](https://github.com/ThatGuySam/oklathon-demo-2026/releases/tag/ffmpeg-9.0.3) are on their own page.
 
 ## Launch from source
 

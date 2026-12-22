@@ -129,7 +129,8 @@ Goal from Sam: build for macOS, Windows, Linux and, if possible, iOS, and put FF
 - Recording starts when the encoder is ready, about 0.3 seconds after R. Stopping before that cancels it. If H.264 does not work, the file is MPEG-4 and the message says so.
 - Failures now show as a message on screen, because the panel cuts long text. An app with a missing or damaged FFmpeg says "This copy of StarSpace is incomplete. Download it again."
 - A video with ruined pictures made FFmpeg run forever. The app now gives up after 5 seconds.
-- **`scripts/package-mac.sh` does not add FFmpeg to the app yet.** Do not publish an app made with it until it does.
+- `scripts/package-mac.sh` now puts our FFmpeg and all licence texts in the app, runs every check on the finished app and only then makes the zip. `scripts/check-package.py` looks for paths from the computer that built it.
+- `Packaging/LICENSE.txt` holds the terms and ships beside the app. **Sam has not read it yet.**
 
 | Check, 2026-12-22 | Result |
 |---|---|
@@ -156,6 +157,25 @@ Checks after the player and recorder changed, in the Mac editor build. Most used
 | Stand-in FFmpeg without H.264 | Saved as MPEG-4, and the message says so |
 | Native tests on this Mac, with one new check for ruined video files | 14 video and recording checks and 26 calibration checks pass |
 
-Not tested: Windows, a real webcam on Linux, the last two changes to `StarVideoFFmpeg.cpp` on Linux, any of the new code inside Unreal on Linux, a packaged app with FFmpeg inside, and a recording larger than 4096x2304.
+Not tested: Windows, a real webcam on Linux, the last two changes to `StarVideoFFmpeg.cpp` on Linux, any of the new code inside Unreal on Linux, and a recording larger than 4096x2304.
 
-Next: package FFmpeg in the Mac app.
+### Proof for macOS 0.1.1
+
+Run on this Mac on an unzipped copy of `StarSpace-0.1.1-macos-arm64.zip`, SHA-256 `5133f37a70f108497b887f2cb81c00ad0baba5c902b553013020da108c014609`, outside this checkout.
+
+| Check, 2026-12-22 | Result |
+|---|---|
+| Path check on the 0.1.0 app | Names only `/opt/homebrew`, twice, in the main program |
+| Path check on 0.1.1, and once on its unpacked `.pak` and `.ucas` files | Nothing found |
+| Native tests with the FFmpeg inside the app | Pass |
+| Smoke test, default path | PASS. Every FFmpeg seen running was the one in `Contents/Helpers` |
+| Smoke test with `-sm5`, no Homebrew in `PATH`, and macOS told to refuse Homebrew files and every program outside the app | PASS |
+| Recordings from both runs | H.264, 30 fps, and all frames decode |
+| Libraries used by `ffmpeg` and `ffprobe` | macOS only |
+| Signature after `unzip` | Valid. The 0.1.0 way of zipping broke it for people who use `unzip` |
+
+Unreal has no licence text for Apple's `libmetalirconverter.dylib`, which is in the app unchanged. Only its header files name a licence, Apache 2.0. Another public project quotes an Apple licence that allows sharing the library for shader conversion. Nobody here has read that licence yet.
+
+Not tested: a copy downloaded with a browser, another Mac, a real M1, macOS 14 to 26, the camera in this build, a real projector, and a long run.
+
+Next: publish 0.1.1 as a pre-release and have Sam try the download.
