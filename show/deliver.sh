@@ -8,8 +8,13 @@ mkdir -p "$out"
 tags=(-colorspace bt709 -color_primaries bt709 -color_trc bt709 -color_range tv)
 x264=(-c:v libx264 -preset slow -pix_fmt yuv420p -movflags +faststart -an "${tags[@]}")
 
-ffmpeg -v error -y -framerate 30 -i "$work/render/%05d.png" \
-  -vf "scale=out_color_matrix=bt709:out_range=tv" -crf 15 "${x264[@]}" "$out/starspace46-3d-projection.mp4"
+frames=$(find "$work/render" -name '?????.png' 2>/dev/null | wc -l)
+if [ "$frames" -eq 960 ]; then
+  ffmpeg -v error -y -framerate 30 -i "$work/render/%05d.png" \
+    -vf "scale=out_color_matrix=bt709:out_range=tv" -crf 15 "${x264[@]}" "$out/starspace46-3d-projection.mp4"
+else
+  echo "3D render has $frames of 960 frames. Encoding the wall files only." >&2
+fi
 ffmpeg -v error -y -i "$work/visual/front.mkv" -crf 15 "${x264[@]}" "$out/starspace46-wall-front.mp4"
 ffmpeg -v error -y -i "$work/visual/front.mkv" -vf "scale=1920:1080:flags=lanczos,setsar=1" -crf 14 "${x264[@]}" \
   "$out/starspace46-wall-front-1080p-cornerpin.mp4"

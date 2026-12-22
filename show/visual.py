@@ -747,7 +747,7 @@ class Show:
         self.dots(self.bubbles.dots(t, self.level, key(t, (6.5, 0.0), (9.0, 1.0), (16.5, 1.0), (18.5, 0.25), (24.5, 0.0))))
         self.dots(self.spray.dots(t))
         ambient = key(t, (5.2, 1.0), (8.6, 0.0), (26.2, 0.0), (27.8, 0.34), (31.0, 0.34))
-        flash = np.exp(-max(0.0, t - 4.55) * 3.2) if t >= 4.55 else 0.0
+        flash = float(ease((t - 4.05) / 0.5)) * np.exp(-max(0.0, t - 4.55) * 3.2)      # swell, not a strobe
         if ambient > 0.001 or t > 25:
             self.sdf.use(0)
             p, _ = self.pass_["arch"]
