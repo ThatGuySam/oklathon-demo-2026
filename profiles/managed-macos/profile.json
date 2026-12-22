@@ -1,0 +1,9 @@
+{
+  "schema_version": 1,
+  "id": "managed-macos",
+  "description": "Agent rules for Sam's managed Mac: browser windows and Keychain-backed GitHub auth.",
+  "files": [],
+  "verification": [
+    "gh auth status"
+  ]
+}

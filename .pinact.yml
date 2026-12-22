@@ -1,0 +1,7 @@
+# pinact keeps GitHub Actions pinned to full commit SHAs.
+# https://github.com/suzuki-shunsuke/pinact
+version: 3
+min_age:
+  # Same 7-day cooldown as mise.toml and bunfig.toml.
+  value: 7
+  always: true

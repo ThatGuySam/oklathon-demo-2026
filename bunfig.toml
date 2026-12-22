@@ -1,0 +1,6 @@
+[install]
+auto = "disable"
+linker = "isolated"
+globalStore = true
+# Supply-chain delay: skip npm versions published in the last 7 days (seconds).
+minimumReleaseAge = 604800

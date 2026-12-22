@@ -1,0 +1,15 @@
+{
+  "schema_version": 1,
+  "initialized": true,
+  "name": "Oklathon Demo 2026",
+  "slug": "oklathon-demo-2026",
+  "description": "Interactive projection mapping and webcam-driven games in Unreal Engine on macOS.",
+  "initialized_at": "2026-12-21",
+  "profiles": [],
+  "repository": {
+    "expected_visibility": "private",
+    "expected_default_branch": "main",
+    "required_ruleset": "Sam project baseline",
+    "ruleset_mode": "preferred"
+  }
+}
