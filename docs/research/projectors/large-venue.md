@@ -1,5 +1,10 @@
 # Large-venue projectors: notes
 
+- `Tease:` Nine of these ten large projectors have lit a named building.
+- `Lede:` For the tenth, the Barco UDM-4K22, we found rental stock but no named show.
+- `Why it matters:` Makers count brightness and lens shift in different ways, and two models use lamps that dim with use. Comparing the raw numbers would mislead.
+- `Go deeper:` [How to read the numbers](#read-this-before-using-the-numbers), [rental prices](#rental-prices-stated-on-a-page) and [what is not confirmed](#not-confirmed).
+
 All pages were opened and read on 2026-12-22, unless marked blocked. The data is in `projectors-large.json`: 10 models, 4 makers.
 
 ## Read this before using the numbers

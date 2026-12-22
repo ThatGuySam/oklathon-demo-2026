@@ -1,5 +1,10 @@
 # Small and mid-size projectors: notes
 
+- `Tease:` Ten smaller projectors, and whether anyone really rents or uses them for mapping.
+- `Lede:` No page we read shows a 5,000 to 8,500 lumen model here lighting a building front on its own.
+- `Why it matters:` None is weather-rated, so check the housing notes before planning an outdoor show. None of the prices comes from an Oklahoma supplier.
+- `Go deeper:` [How to read the numbers](#read-this-before-using-the-numbers), [outdoor housings](#outdoor-housings) and [what is not confirmed](#not-confirmed).
+
 Pages were opened and read on 2026-12-22, unless marked otherwise. The data is in `projectors-small.json`: 10 models, 4 makers.
 
 ## Read this before using the numbers
