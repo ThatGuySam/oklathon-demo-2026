@@ -23,7 +23,7 @@ Launch into the venue view, move the viewpoint, change the media, load a transpa
 
 ## Architecture contract
 
-The StarSpace editor target runs as a game using the engine Entry map. Runtime geometry avoids an asset import step. The two materials are saved assets, because a packaged app cannot compile a material graph. `scripts/unreal/make-materials.sh` rebuilds them. A shared render target feeds a procedural mesh or a flat output. Generated state and MP4 recordings live in Saved. Back up important exports separately before clearing local data. No remote service runs.
+The StarSpace editor target runs as a game using the engine Entry map. Runtime geometry avoids an asset import step. The FFmpeg programs inside the app, or in `Binaries/ThirdParty/FFmpeg` when run from source, read and write all video. StarSpace never looks for another copy. The two materials are saved assets, because a packaged app cannot compile a material graph. `scripts/unreal/make-materials.sh` rebuilds them. A shared render target feeds a procedural mesh or a flat output. Generated state and MP4 recordings live in Saved. Back up important exports separately before clearing local data. No remote service runs.
 
 ## Source-of-truth map
 
@@ -38,8 +38,10 @@ Read README.md for onboarding, AGENTS.md for contribution rules and docs/researc
 | `git diff --check && git diff --cached --check` | Check changed files only | Exit zero |
 | `prek install && sh scripts/hooks/install-git-policy` | Install local Git hooks | Installed hook paths |
 | `xcrun metal --version` | Check the Mac shader compiler | Compiler version |
+| `scripts/ffmpeg/fetch.sh mac` | Download our FFmpeg into `Binaries/ThirdParty/FFmpeg/Mac` and check its hash | `./Launch.command --check` finds `ffmpeg` and `ffprobe` |
 | `./Launch.command --check` | Inspect local prerequisites | Ready message |
 | `./Launch.command --build` | Compile StarSpaceEditor locally | Successful build |
+| `cmake -S tests -B Saved/native -DTOOLS="$PWD/Binaries/ThirdParty/FFmpeg/Mac" && cmake --build Saved/native && ctest --test-dir Saved/native --output-on-failure` | Test the FFmpeg, camera and calibration code locally without Unreal. Run `scripts/ffmpeg/fetch.sh mac` first | Every test passes |
 | `./Launch.command -StarSmoke` | Run the viewport test and write captures locally | Passed message, then inspect Saved/StarSmoke and Saved/Movies |
 | `./Launch.command` | Build and run the studio locally | The venue appears |
 | `scripts/unreal/make-materials.sh` | Rebuild `Content/Materials` locally | Two saved materials |

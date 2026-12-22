@@ -24,7 +24,9 @@ namespace StarSmoke
 	 *   RecordStart     start the recorder
 	 *   CheckRecording  Check() that the recorder is recording
 	 *   RecordStop      stop the recorder
-	 *   CheckStopped    Check() that the recorder is no longer recording
+	 *   CheckStopped    Check() that the recorder saved a file
+	 *   RecordCancel    start the recorder and stop it at once
+	 *   CheckCancelled  Check() that this ended as a cancelled recording
 	 *   ShowControls    show the operator interface, which is otherwise hidden during the run
 	 *   HideControls    hide it again
 	 *   RecordToggle    start or stop through the operator's record command

@@ -1,6 +1,8 @@
 #include "StarMedia.h"
 
 #include "StarFileDialog.h"
+#include "StarTools.h"
+#include "StarVideo.h"
 
 #include "Async/ParallelFor.h"
 #include "CanvasItem.h"
@@ -27,221 +29,18 @@
 #include "UObject/Package.h"
 
 #include <atomic>
-#include <cerrno>
 #include <string>
-#include <vector>
 
-#include <crt_externs.h>
-#include <fcntl.h>
-#include <poll.h>
-#include <signal.h>
-#include <spawn.h>
-#include <sys/wait.h>
-#include <unistd.h>
+DEFINE_LOG_CATEGORY_STATIC(LogStarMedia, Log, All);
 
 namespace StarMediaPrivate
 {
-	constexpr int32 PictureWidth = 1920;
-	constexpr int32 PictureHeight = 1080;
-	constexpr int64 FrameBytes = int64(PictureWidth) * PictureHeight * 4;
+	constexpr int32 PictureWidth = StarVideoReader::Width;
+	constexpr int32 PictureHeight = StarVideoReader::Height;
+	constexpr int64 FrameBytes = StarVideoReader::FrameBytes;
 	constexpr int32 FramesPerStream = 6;
 	constexpr int32 MaxArtworkSize = 4096;
 	constexpr int32 MaxLogoSize = 1920;
-
-	const TCHAR* const FfmpegPath = TEXT("/opt/homebrew/bin/ffmpeg");
-	const TCHAR* const FfprobePath = TEXT("/opt/homebrew/bin/ffprobe");
-
-	bool IsExecutable(const TCHAR* Path)
-	{
-		return ::access(TCHAR_TO_UTF8(Path), X_OK) == 0;
-	}
-
-	/** One child process with piped stdout and stderr. Owned and used by a single thread. */
-	class FChildProcess
-	{
-	public:
-		FChildProcess() = default;
-		FChildProcess(const FChildProcess&) = delete;
-		FChildProcess& operator=(const FChildProcess&) = delete;
-
-		~FChildProcess()
-		{
-			if (Pid > 0)
-			{
-				::kill(Pid, SIGKILL);
-				int ExitStatus = 0;
-				while (::waitpid(Pid, &ExitStatus, 0) < 0 && errno == EINTR)
-				{
-				}
-			}
-			CloseDescriptor(OutputRead);
-			CloseDescriptor(ErrorRead);
-		}
-
-		/** Arguments go straight to the executable, so no shell ever interprets a file name. */
-		bool Start(const TCHAR* Executable, const TArray<FString>& Arguments)
-		{
-			int OutputPipe[2] = {-1, -1};
-			int ErrorPipe[2] = {-1, -1};
-			if (::pipe(OutputPipe) != 0)
-			{
-				return false;
-			}
-			if (::pipe(ErrorPipe) != 0)
-			{
-				CloseDescriptor(OutputPipe[0]);
-				CloseDescriptor(OutputPipe[1]);
-				return false;
-			}
-			for (const int Descriptor : {OutputPipe[0], OutputPipe[1], ErrorPipe[0], ErrorPipe[1]})
-			{
-				::fcntl(Descriptor, F_SETFD, FD_CLOEXEC);
-			}
-			::fcntl(OutputPipe[0], F_SETFL, O_NONBLOCK);
-			::fcntl(ErrorPipe[0], F_SETFL, O_NONBLOCK);
-
-			posix_spawn_file_actions_t Actions;
-			posix_spawn_file_actions_init(&Actions);
-			posix_spawn_file_actions_addopen(&Actions, STDIN_FILENO, "/dev/null", O_RDONLY, 0);
-			posix_spawn_file_actions_adddup2(&Actions, OutputPipe[1], STDOUT_FILENO);
-			posix_spawn_file_actions_adddup2(&Actions, ErrorPipe[1], STDERR_FILENO);
-
-			// The engine ignores SIGPIPE. Restoring the default lets the child die if the game goes away.
-			sigset_t DefaultSignals;
-			sigemptyset(&DefaultSignals);
-			sigaddset(&DefaultSignals, SIGPIPE);
-			sigset_t SignalMask;
-			sigemptyset(&SignalMask);
-
-			posix_spawnattr_t Attributes;
-			posix_spawnattr_init(&Attributes);
-			posix_spawnattr_setsigdefault(&Attributes, &DefaultSignals);
-			posix_spawnattr_setsigmask(&Attributes, &SignalMask);
-			posix_spawnattr_setflags(&Attributes,
-				static_cast<short>(POSIX_SPAWN_CLOEXEC_DEFAULT | POSIX_SPAWN_SETSIGDEF | POSIX_SPAWN_SETSIGMASK));
-
-			const std::string ExecutableUtf8(TCHAR_TO_UTF8(Executable));
-			std::vector<std::string> Storage;
-			Storage.push_back(ExecutableUtf8);
-			for (const FString& Argument : Arguments)
-			{
-				Storage.emplace_back(TCHAR_TO_UTF8(*Argument));
-			}
-			std::vector<char*> Argv;
-			for (std::string& Argument : Storage)
-			{
-				Argv.push_back(Argument.data());
-			}
-			Argv.push_back(nullptr);
-
-			pid_t NewPid = -1;
-			const int SpawnResult = ::posix_spawn(
-				&NewPid, ExecutableUtf8.c_str(), &Actions, &Attributes, Argv.data(), *_NSGetEnviron());
-
-			posix_spawnattr_destroy(&Attributes);
-			posix_spawn_file_actions_destroy(&Actions);
-			CloseDescriptor(OutputPipe[1]);
-			CloseDescriptor(ErrorPipe[1]);
-			OutputRead = OutputPipe[0];
-			ErrorRead = ErrorPipe[0];
-			if (SpawnResult != 0)
-			{
-				return false;
-			}
-			Pid = NewPid;
-			return true;
-		}
-
-		enum class ERead : uint8
-		{
-			Data,
-			Nothing,
-			End
-		};
-
-		/** Waits at most 50 ms, so the caller can keep checking its stop flag. */
-		ERead Read(uint8* Destination, int64 Capacity, int64& OutBytes)
-		{
-			OutBytes = 0;
-			for (int32 Attempt = 0; Attempt < 2; ++Attempt)
-			{
-				const ssize_t Count = ::read(OutputRead, Destination, static_cast<size_t>(Capacity));
-				if (Count > 0)
-				{
-					OutBytes = Count;
-					return ERead::Data;
-				}
-				if (Count == 0 || (errno != EAGAIN && errno != EINTR))
-				{
-					DrainErrors(500);
-					return ERead::End;
-				}
-				if (Attempt == 0)
-				{
-					pollfd Descriptors[2] = {{OutputRead, POLLIN, 0}, {ErrorRead, POLLIN, 0}};
-					::poll(Descriptors, 2, 50);
-					DrainErrors(0);
-				}
-			}
-			return ERead::Nothing;
-		}
-
-		/** Last non-empty line the child wrote to stderr. */
-		FString LastErrorLine() const
-		{
-			const FString Text(UTF8_TO_TCHAR(ErrorText.c_str()));
-			TArray<FString> Lines;
-			Text.ParseIntoArrayLines(Lines);
-			return Lines.Num() > 0 ? Lines.Last().TrimStartAndEnd().Left(200) : FString();
-		}
-
-	private:
-		static void CloseDescriptor(int& Descriptor)
-		{
-			if (Descriptor >= 0)
-			{
-				::close(Descriptor);
-				Descriptor = -1;
-			}
-		}
-
-		void DrainErrors(int WaitMilliseconds)
-		{
-			while (ErrorRead >= 0)
-			{
-				char Buffer[2048];
-				const ssize_t Count = ::read(ErrorRead, Buffer, sizeof(Buffer));
-				if (Count > 0)
-				{
-					ErrorText.append(Buffer, static_cast<size_t>(Count));
-					if (ErrorText.size() > 8192)
-					{
-						ErrorText.erase(0, ErrorText.size() - 4096);
-					}
-					continue;
-				}
-				if (Count == 0)
-				{
-					CloseDescriptor(ErrorRead);
-					return;
-				}
-				if (errno == EINTR)
-				{
-					continue;
-				}
-				pollfd Descriptor = {ErrorRead, POLLIN, 0};
-				if (errno != EAGAIN || WaitMilliseconds <= 0 || ::poll(&Descriptor, 1, WaitMilliseconds) <= 0)
-				{
-					return;
-				}
-			}
-		}
-
-		pid_t Pid = -1;
-		int OutputRead = -1;
-		int ErrorRead = -1;
-		std::string ErrorText;
-	};
 
 	struct FVideoFrame
 	{
@@ -360,45 +159,6 @@ namespace StarMediaPrivate
 		FString Error;
 	};
 	using FFrameQueueRef = TSharedRef<FFrameQueue, ESPMode::ThreadSafe>;
-
-	struct FStreamRate
-	{
-		int32 Numerator = 30;
-		int32 Denominator = 1;
-
-		double PerSecond() const
-		{
-			return double(Numerator) / double(Denominator);
-		}
-	};
-
-	bool ParseRate(const FString& Text, FStreamRate& OutRate)
-	{
-		FString Top;
-		FString Bottom;
-		if (!Text.Split(TEXT("/"), &Top, &Bottom))
-		{
-			return false;
-		}
-		const FStreamRate Parsed{FCString::Atoi(*Top), FCString::Atoi(*Bottom)};
-		if (Parsed.Numerator <= 0 || Parsed.Denominator <= 0)
-		{
-			return false;
-		}
-		if (Parsed.PerSecond() > 60.0)
-		{
-			OutRate = FStreamRate{60, 1};
-		}
-		else if (Parsed.PerSecond() < 10.0)
-		{
-			OutRate = FStreamRate{10, 1};
-		}
-		else
-		{
-			OutRate = Parsed;
-		}
-		return true;
-	}
 
 	/** Uploads premultiplied pixels with a full mip chain, so large images stay clean when drawn small. */
 	UTexture2D* CreateImageTexture(TArray64<FColor> Pixels, int32 Width, int32 Height, int32 MaxSize)
@@ -607,13 +367,13 @@ namespace StarMediaPrivate
 	}
 }
 
-/** Runs ffmpeg on a worker thread. Only the worker touches the child process. */
+/** Decodes one file on a worker thread. */
 class FStarVideoStream final : public FRunnable
 {
 public:
 	explicit FStarVideoStream(const FString& InPath)
 		: Name(FPaths::GetCleanFilename(InPath))
-		, Input(TEXT("file:") + InPath)
+		, Path(TCHAR_TO_UTF8(*InPath))
 		, Queue(MakeShared<StarMediaPrivate::FFrameQueue, ESPMode::ThreadSafe>())
 	{
 	}
@@ -636,47 +396,38 @@ public:
 	virtual void Stop() override
 	{
 		bStopRequested = true;
+		Reader.Stop();
 	}
 
 	virtual uint32 Run() override
 	{
 		using namespace StarMediaPrivate;
 
-		FStreamRate Rate;
-		if (!Probe(Rate))
+		StarFrameRate Rate;
+		if (!Reader.Open(Path, Rate))
 		{
+			Fail();
 			return 0;
 		}
 		Queue->SetRate(Rate.PerSecond());
 
-		const FString Filter = FString::Printf(
-			TEXT("scale=w=%d:h=%d:force_original_aspect_ratio=decrease:flags=bicubic,")
-			TEXT("pad=w=%d:h=%d:x=(ow-iw)/2:y=(oh-ih)/2:color=black,setsar=1,fps=%d/%d"),
-			PictureWidth, PictureHeight, PictureWidth, PictureHeight, Rate.Numerator, Rate.Denominator);
-		const TArray<FString> Arguments = {
-			TEXT("-nostdin"), TEXT("-hide_banner"), TEXT("-loglevel"), TEXT("error"),
-			TEXT("-protocol_whitelist"), TEXT("file"), TEXT("-stream_loop"), TEXT("-1"),
-			TEXT("-i"), Input, TEXT("-map"), TEXT("0:V:0"), TEXT("-an"), TEXT("-sn"), TEXT("-dn"),
-			TEXT("-vf"), Filter, TEXT("-pix_fmt"), TEXT("bgra"), TEXT("-f"), TEXT("rawvideo"), TEXT("pipe:1")};
-
-		// ffmpeg loops the input itself. Some containers cannot seek back, so those restart here.
 		int64 NextIndex = 0;
 		while (!bStopRequested)
 		{
-			const int64 FirstIndex = NextIndex;
-			FChildProcess Child;
-			if (!Child.Start(FfmpegPath, Arguments))
+			const FVideoFramePtr Frame = Queue->TakeFree();
+			if (!Frame.IsValid())
 			{
-				Queue->Fail(TEXT("ffmpeg could not start"));
+				Queue->WaitForFree();
+				continue;
+			}
+			if (!Reader.Read(Frame->Pixels.GetData()))
+			{
+				Queue->Recycle(Frame);
+				Fail();
 				return 0;
 			}
-			DecodeUntilEnd(Child, NextIndex);
-			if (!bStopRequested && NextIndex == FirstIndex)
-			{
-				const FString Reason = Child.LastErrorLine();
-				Queue->Fail(Reason.IsEmpty() ? FString(TEXT("no video frames could be decoded")) : Reason);
-				return 0;
-			}
+			Frame->Index = NextIndex++;
+			Queue->Publish(Frame);
 		}
 		return 0;
 	}
@@ -686,101 +437,30 @@ public:
 	int64 ShownIndex = -1;
 
 private:
-	/** Reads the native frame rate. Without ffprobe, playback uses 30 fps. */
-	bool Probe(StarMediaPrivate::FStreamRate& OutRate)
+	void Fail()
 	{
-		using namespace StarMediaPrivate;
-
-		if (!IsExecutable(FfprobePath))
+		std::string Reason = Reader.Error();
+		if (Reason.empty())
 		{
-			return true;
+			return; // stopped on purpose
 		}
-		FChildProcess Child;
-		if (!Child.Start(FfprobePath, {
-			TEXT("-v"), TEXT("error"), TEXT("-protocol_whitelist"), TEXT("file"),
-			TEXT("-select_streams"), TEXT("V:0"), TEXT("-show_entries"), TEXT("stream=avg_frame_rate,r_frame_rate"),
-			TEXT("-of"), TEXT("default=noprint_wrappers=1"), Input}))
+		UE_LOG(LogStarMedia, Warning, TEXT("%s: %s"), *Name, UTF8_TO_TCHAR(Reason.c_str()));
+		const std::string Problem = StarToolsProblem();
+		// FFmpeg starts most reasons with the whole path, which would push the reason itself off the screen.
+		const std::string Prefix = "file:" + Path + ": ";
+		if (!Problem.empty())
 		{
-			return true;
+			Reason = Problem;
 		}
-
-		std::string Output;
-		while (!bStopRequested)
+		else if (Reason.compare(0, Prefix.size(), Prefix) == 0)
 		{
-			uint8 Buffer[4096];
-			int64 Bytes = 0;
-			const FChildProcess::ERead Result = Child.Read(Buffer, sizeof(Buffer), Bytes);
-			if (Result == FChildProcess::ERead::End)
-			{
-				break;
-			}
-			if (Output.size() < 65536)
-			{
-				Output.append(reinterpret_cast<const char*>(Buffer), static_cast<size_t>(Bytes));
-			}
+			Reason.erase(0, Prefix.size());
 		}
-		if (bStopRequested)
-		{
-			return false;
-		}
-
-		TArray<FString> Lines;
-		FString(UTF8_TO_TCHAR(Output.c_str())).ParseIntoArrayLines(Lines);
-		if (Lines.Num() == 0)
-		{
-			const FString Reason = Child.LastErrorLine();
-			Queue->Fail(Reason.IsEmpty() ? FString(TEXT("the file has no video track")) : Reason);
-			return false;
-		}
-		for (const TCHAR* Key : {TEXT("avg_frame_rate="), TEXT("r_frame_rate=")})
-		{
-			for (const FString& Line : Lines)
-			{
-				if (Line.StartsWith(Key) && ParseRate(Line.RightChop(FCString::Strlen(Key)), OutRate))
-				{
-					return true;
-				}
-			}
-		}
-		return true;
+		Queue->Fail(UTF8_TO_TCHAR(Reason.c_str()));
 	}
 
-	void DecodeUntilEnd(StarMediaPrivate::FChildProcess& Child, int64& NextIndex)
-	{
-		using namespace StarMediaPrivate;
-
-		while (!bStopRequested)
-		{
-			const FVideoFramePtr Frame = Queue->TakeFree();
-			if (!Frame.IsValid())
-			{
-				Queue->WaitForFree();
-				continue;
-			}
-			int64 Filled = 0;
-			while (Filled < FrameBytes && !bStopRequested)
-			{
-				int64 Bytes = 0;
-				const FChildProcess::ERead Result =
-					Child.Read(Frame->Pixels.GetData() + Filled, FrameBytes - Filled, Bytes);
-				if (Result == FChildProcess::ERead::End)
-				{
-					Queue->Recycle(Frame);
-					return;
-				}
-				Filled += Bytes;
-			}
-			if (Filled < FrameBytes)
-			{
-				Queue->Recycle(Frame);
-				return;
-			}
-			Frame->Index = NextIndex++;
-			Queue->Publish(Frame);
-		}
-	}
-
-	const FString Input;
+	const std::string Path;
+	StarVideoReader Reader;
 	std::atomic<bool> bStopRequested{false};
 	FRunnableThread* Thread = nullptr;
 
@@ -860,7 +540,7 @@ void FStarMedia::Tick(float DeltaSeconds)
 		}
 		else if (PendingVideo->Queue->TakeError(Reason))
 		{
-			LastError = FString::Printf(TEXT("Could not play %s: %s"), *PendingVideo->Name, *Reason);
+			SetError(FString::Printf(TEXT("Could not play %s: %s"), *PendingVideo->Name, *Reason));
 			PendingVideo.Reset();
 		}
 	}
@@ -869,7 +549,7 @@ void FStarMedia::Tick(float DeltaSeconds)
 		AdvanceVideo(Seconds);
 		if (CurrentVideo->Queue->TakeError(Reason))
 		{
-			LastError = FString::Printf(TEXT("%s stopped: %s"), *CurrentVideo->Name, *Reason);
+			SetError(FString::Printf(TEXT("%s stopped: %s"), *CurrentVideo->Name, *Reason));
 		}
 	}
 	else
@@ -1133,24 +813,19 @@ bool FStarMedia::LoadVideo(const FString& Path)
 {
 	if (!Target.IsValid())
 	{
-		LastError = TEXT("Media is not ready");
+		SetError(TEXT("Media is not ready"));
 		return false;
 	}
 	const FString FullPath = FPaths::ConvertRelativePathToFull(Path);
 	if (Path.IsEmpty() || !FPaths::FileExists(FullPath))
 	{
-		LastError = FString::Printf(TEXT("Video not found: %s"), *Path);
-		return false;
-	}
-	if (!StarMediaPrivate::IsExecutable(StarMediaPrivate::FfmpegPath))
-	{
-		LastError = FString::Printf(TEXT("Video needs ffmpeg at %s"), StarMediaPrivate::FfmpegPath);
+		SetError(FString::Printf(TEXT("Video not found: %s"), *Path));
 		return false;
 	}
 	TUniquePtr<FStarVideoStream> Stream = MakeUnique<FStarVideoStream>(FullPath);
 	if (!Stream->Start())
 	{
-		LastError = TEXT("The video decoder thread could not start");
+		SetError(TEXT("The video decoder thread could not start"));
 		return false;
 	}
 	PendingVideo = MoveTemp(Stream);
@@ -1163,7 +838,7 @@ bool FStarMedia::LoadLogo(const FString& Path)
 {
 	if (!Target.IsValid())
 	{
-		LastError = TEXT("Media is not ready");
+		SetError(TEXT("Media is not ready"));
 		return false;
 	}
 	UTexture2D* NewLogo = Path.IsEmpty()
@@ -1171,7 +846,7 @@ bool FStarMedia::LoadLogo(const FString& Path)
 		: StarMediaPrivate::LoadImageTexture(FPaths::ConvertRelativePathToFull(Path), StarMediaPrivate::MaxLogoSize);
 	if (!NewLogo)
 	{
-		LastError = FString::Printf(TEXT("Could not read logo: %s"), *FPaths::GetCleanFilename(Path));
+		SetError(FString::Printf(TEXT("Could not read logo: %s"), *FPaths::GetCleanFilename(Path)));
 		return false;
 	}
 	Logo.Reset(NewLogo);
@@ -1206,6 +881,19 @@ void FStarMedia::ResetDemo()
 	LastError.Reset();
 	DemoTime = 0.0;
 	bPlaying = true;
+}
+
+void FStarMedia::SetError(const FString& Reason)
+{
+	LastError = Reason;
+	NewError = Reason;
+}
+
+FString FStarMedia::TakeError()
+{
+	const FString Reason = NewError;
+	NewError.Reset();
+	return Reason;
 }
 
 FString FStarMedia::Status() const

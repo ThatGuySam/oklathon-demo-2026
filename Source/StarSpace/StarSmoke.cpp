@@ -43,6 +43,8 @@ namespace
 		{TEXT("CheckRecording"), 3.0, nullptr},
 		{TEXT("RecordStop"), 3.0, nullptr},
 		{TEXT("CheckStopped"), 0.5, nullptr},
+		{TEXT("RecordCancel"), 1.0, nullptr}, // stops before the encoder is ready
+		{TEXT("CheckCancelled"), 0.5, nullptr},
 		{TEXT("ResetMapping"), 1.0, TEXT("04-mapping-reset")},
 		{TEXT("ViewWide"), 1.0, nullptr},
 		{TEXT("ShowControls"), 1.0, TEXT("05-controls-preview")},

@@ -9,19 +9,20 @@ StarSpace is an Unreal Engine 5.9 app. It runs on **macOS only** today. The buil
 
 ## Download
 
-[Releases](https://github.com/ThatGuySam/oklathon-demo-2026/releases) have a ready-to-run app for **Apple silicon Macs on macOS 14 or later**. It does not need Unreal Engine or Xcode.
+[Releases](https://github.com/ThatGuySam/oklathon-demo-2026/releases) have a ready-to-run app for **Apple silicon Macs on macOS 14 or later**. Nothing else has to be installed. Take version 0.1.1 or later, because 0.1.0 came without FFmpeg and cannot play or record video by itself.
 
-1. Install FFmpeg with `brew install ffmpeg`. Video and recording do not work without it.
-2. Download and unzip the macOS file, then move `StarSpace.app` to Applications.
-3. Open it. macOS blocks it the first time because the app is not notarized by Apple. Go to **System Settings → Privacy & Security** and choose **Open Anyway**.
-4. Press **V** to choose a video.
+1. Download and unzip the macOS file, then move `StarSpace.app` to Applications.
+2. Open it. macOS blocks it the first time because the app is not notarized by Apple. Go to **System Settings → Privacy & Security** and choose **Open Anyway**.
+3. Press **V** to choose a video.
+
+If the app says "This copy of StarSpace is incomplete", part of it is missing or damaged. Download it again.
 
 The downloaded app keeps recordings in `~/Library/Application Support/Epic/StarSpace/Saved/Movies` and corners in `Saved/StarSpace` beside it. A copy run from source uses `Saved` in this repository instead, so the two do not share corners.
 
 | Platform | Status |
 |---|---|
 | macOS, Apple silicon | Available |
-| macOS, Intel | Not built. The app looks for FFmpeg in the Apple silicon Homebrew folder |
+| macOS, Intel | Not built. The FFmpeg inside the app is for Apple silicon only |
 | Windows | Not built. Needs a Windows PC with Unreal Engine, and a port of the camera, file dialog and FFmpeg code |
 | Linux | Not built. Needs Unreal Engine for Linux, and the same port |
 | iOS | Not built. Needs Epic's iOS component, a new video player because iOS cannot run FFmpeg, and touch controls |
@@ -32,7 +33,7 @@ StarSpace uses Unreal® Engine. Unreal® is a trademark or registered trademark 
 
 1. Install [Epic Games Launcher](https://www.unrealengine.com/download), sign in and install **Unreal Engine 5.9** from **Unreal Engine → Library**. Wait for the installation to finish.
 2. Install Xcode and check the shader compiler with `xcrun metal --version`. If the Metal toolchain is missing, run `xcodebuild -downloadComponent MetalToolchain`.
-3. Install FFmpeg with `brew install ffmpeg`. The app expects it at `/opt/homebrew/bin/ffmpeg`.
+3. Run `scripts/ffmpeg/fetch.sh mac`. It downloads the FFmpeg that StarSpace plays and records video with, and puts it in `Binaries/ThirdParty/FFmpeg/Mac`. StarSpace uses no other copy.
 4. Double-click `Launch.command` in Finder, or run it from Terminal:
 
 ```sh
@@ -101,7 +102,7 @@ If calibration fails, the previous corners stay in place. Camera frames stay in 
 
 ## Record
 
-Press **R** in the preview or projector view. The controls disappear before capture starts. Press **R** again to stop. Files are silent H.264 MP4 at 30 fps and the size of the window, saved in `Saved/Movies`. Resizing the window ends the recording. `Saved` is not in Git, so copy out anything you want to keep.
+Press **R** in the preview or projector view. The controls disappear before capture starts. Capture begins about a third of a second later, when the video encoder is ready. Press **R** again to stop. If you stop before capture begins, nothing is saved. Files are silent H.264 MP4 at 30 fps and the size of the window, saved in `Saved/Movies`. Windows larger than 4096x2304 are scaled down to fit. If H.264 does not work, the file is MPEG-4 instead and the app says "in a basic format". Some browsers cannot play those. Resizing the window ends the recording. `Saved` is not in Git, so copy out anything you want to keep.
 
 ## System requirements
 
@@ -122,7 +123,7 @@ Epic marks Xcode 26.4 as incompatible. Check [Apple's Xcode compatibility table]
 
 ### Targets for this tool
 
-The target is **1920x1080 at 60 fps** on the projector. Recording is optional and runs at **30 fps**. The scene has no Lumen, Nanite or ray tracing. Video decoding, frame copies and the CPU-based `libx264` encoder are the likely limits.
+The target is **1920x1080 at 60 fps** on the projector. Recording is optional and runs at **30 fps**. The scene has no Lumen, Nanite or ray tracing. Video decoding and frame copies are the likely limits. On a Mac, the video chip encodes recordings.
 
 These are project estimates. There are no benchmarks yet.
 
@@ -197,7 +198,7 @@ These states are not interchangeable.
 
 `./Launch.command -StarSmoke` runs the app through every view, writes ten
 screenshots and a result to `Saved/StarSmoke`, saves two recordings to
-`Saved/Movies` and plays one back. It fails if the report does not say `PASS`.
+`Saved/Movies`, cancels one and plays one back. It fails if the report does not say `PASS`.
 It cannot judge how the screen looks, so open the screenshots too. It never
 turns on a camera or changes your saved corners.
 

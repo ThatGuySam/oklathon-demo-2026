@@ -118,3 +118,44 @@ Run on an unzipped copy of the release file, outside this checkout, on an M2 Max
 | Signature, entitlements, local paths | Valid ad-hoc signature, no entitlements, no local paths in the program |
 
 Not tested: another Mac, a real M1, macOS 14 to 26, the first-launch warning, the camera in the packaged app, a real projector, and a long run.
+
+## Built-in FFmpeg and more systems, started 2026-12-22
+
+Goal from Sam: build for macOS, Windows, Linux and, if possible, iOS, and put FFmpeg inside every version so nobody installs it.
+
+- Removed the unused `MediaAssets`, `MediaUtils` and `Projects` modules and the `ElectraPlayer` plugin.
+- Added one set of helper classes for starting FFmpeg, reading video, recording and Windows or Linux cameras. They use no Unreal code, so they are tested without it. `Desktop/StarTools.cpp` tells the app where its own FFmpeg is.
+- The video player and the recorder now use them. The app runs only the FFmpeg inside it, and no longer looks in Homebrew.
+- Recording starts when the encoder is ready, about 0.3 seconds after R. Stopping before that cancels it. If H.264 does not work, the file is MPEG-4 and the message says so.
+- Failures now show as a message on screen, because the panel cuts long text. An app with a missing or damaged FFmpeg says "This copy of StarSpace is incomplete. Download it again."
+- A video with ruined pictures made FFmpeg run forever. The app now gives up after 5 seconds.
+- **`scripts/package-mac.sh` does not add FFmpeg to the app yet.** Do not publish an app made with it until it does.
+
+| Check, 2026-12-22 | Result |
+|---|---|
+| Smoke test on this Mac, once after each change | PASS both times |
+| Editor and Shipping builds for Mac | Succeed |
+| New classes called inside the Mac editor build and a packaged app, by a temporary probe that is now removed | Found the right FFmpeg, recorded H.264 and read 75 frames back |
+| Native tests on this Mac with our FFmpeg 9.0.3 | 13 video and recording checks and 26 calibration checks pass |
+| Native tests on Tiki (Linux) with our FFmpeg 9.0.3 | The same checks pass, recording with NVENC |
+| Camera test on Tiki with fake webcams and Tiki's FFmpeg 9.1 | Passes. Our own FFmpeg has no camera input yet |
+
+Checks after the player and recorder changed, in the Mac editor build. Most used a temporary probe that is now removed.
+
+| Check, 2026-12-22 | Result |
+|---|---|
+| Smoke test, now 29 steps, with a saved and a cancelled recording | PASS. Both recordings decode |
+| 1080p recording of a test pattern | H.264, 1920x1080, 30 fps, bt709 colour tags. 39.5 dB PSNR against the source video |
+| Stop 0 to 0.24 seconds after start | Cancelled, nothing left on disk |
+| Quit while starting and while recording | Clean exit. The running recording was saved and decodes |
+| App killed while recording and playing | Both FFmpeg programs ended within a second |
+| Window resized while recording, and while starting | Saved, and cancelled |
+| 120 videos opened in under 2 seconds | The last one plays, and at most 3 FFmpeg programs ran at once |
+| FFmpeg missing, damaged, cut short or not executable | The "incomplete" message, for playing and recording |
+| Text, empty, cut, audio-only and ruined video files | Each gives a reason, and the current video keeps playing |
+| Stand-in FFmpeg without H.264 | Saved as MPEG-4, and the message says so |
+| Native tests on this Mac, with one new check for ruined video files | 14 video and recording checks and 26 calibration checks pass |
+
+Not tested: Windows, a real webcam on Linux, the last two changes to `StarVideoFFmpeg.cpp` on Linux, any of the new code inside Unreal on Linux, a packaged app with FFmpeg inside, and a recording larger than 4096x2304.
+
+Next: package FFmpeg in the Mac app.

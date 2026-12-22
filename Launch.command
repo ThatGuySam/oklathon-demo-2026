@@ -76,7 +76,7 @@ BUILD_SH=$UE_ROOT/Engine/Build/BatchFiles/Mac/Build.sh
 EDITOR_APP=$UE_ROOT/Engine/Binaries/Mac/UnrealEditor.app
 EDITOR_BIN=$EDITOR_APP/Contents/MacOS/UnrealEditor
 XCRUN=/usr/bin/xcrun
-FFMPEG=/opt/homebrew/bin/ffmpeg   # The recorder uses this exact path.
+FFMPEG_DIR=$ROOT/Binaries/ThirdParty/FFmpeg/Mac   # StarSpace looks nowhere else.
 
 # --- Checks ------------------------------------------------------------------
 
@@ -178,8 +178,9 @@ check_engine
 check_tool "Metal compiler" \
   "Install Xcode, select it with xcode-select, then run: xcodebuild -downloadComponent MetalToolchain" \
   "$XCRUN" metal --version
-check_tool "FFmpeg" "Expected at $FFMPEG. Install it with: brew install ffmpeg" \
-  "$FFMPEG" -version
+for TOOL in ffmpeg ffprobe; do
+  check_tool "$TOOL" "Get it with: scripts/ffmpeg/fetch.sh mac" "$FFMPEG_DIR/$TOOL" -version
+done
 check_not_running
 
 [ "$PROBLEMS" -eq 0 ] || die "$PROBLEMS check(s) failed. Nothing was built or launched."

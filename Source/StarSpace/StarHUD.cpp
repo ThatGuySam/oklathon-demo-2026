@@ -558,20 +558,12 @@ void AStarHUD::LoadStartupMedia()
 	{
 		const bool bLoaded = StarMedia->LoadVideo(VideoPath);
 		UE_LOG(LogStarHUD, Display, TEXT("Startup video %s: %s"), *VideoPath, bLoaded ? TEXT("accepted") : TEXT("rejected"));
-		if (!bLoaded)
-		{
-			Notify(TEXT("Startup video failed. ") + StarMedia->Status(), true);
-		}
 	}
 	FString LogoPath;
 	if (FParse::Value(FCommandLine::Get(), TEXT("-StarLogo="), LogoPath, false))
 	{
 		const bool bLoaded = StarMedia->LoadLogo(LogoPath);
 		UE_LOG(LogStarHUD, Display, TEXT("Startup logo %s: %s"), *LogoPath, bLoaded ? TEXT("accepted") : TEXT("rejected"));
-		if (!bLoaded)
-		{
-			Notify(TEXT("Startup logo failed. ") + StarMedia->Status(), true);
-		}
 	}
 }
 
@@ -614,6 +606,10 @@ void AStarHUD::Tick(float DeltaSeconds)
 	}
 
 	StarMedia->Tick(DeltaSeconds);
+	if (const FString Problem = StarMedia->TakeError(); !Problem.IsEmpty())
+	{
+		Notify(Problem, true);
+	}
 	StarCamera->Tick();
 	TickCalibration();
 
@@ -1244,7 +1240,16 @@ void AStarHUD::SmokeAction(FName ActionName)
 	}
 	else if (Action == TEXT("CheckStopped"))
 	{
-		StarSmoke::Check(!StarRecorder->Recording(), TEXT("Recorder is stopped. ") + StarRecorder->Status());
+		StarSmoke::Check(StarRecorder->Status().StartsWith(TEXT("Saved")), TEXT("Recording is saved. ") + StarRecorder->Status());
+	}
+	else if (Action == TEXT("RecordCancel"))
+	{
+		StartRecording();
+		StarRecorder->Stop();
+	}
+	else if (Action == TEXT("CheckCancelled"))
+	{
+		StarSmoke::Check(StarRecorder->Status() == TEXT("Recording cancelled"), TEXT("Recording is cancelled. ") + StarRecorder->Status());
 	}
 	else if (Action == TEXT("ShowControls"))
 	{
@@ -1325,6 +1330,7 @@ void AStarHUD::StartRecording()
 	const FString Label = StarView == EStarView::Projector ? TEXT("Projector") : TEXT("Preview");
 	StarRecorder->Start(GetWorld()->GetGameViewport(), Label);
 	bWasRecording = StarRecorder->Recording();
+	bWasRecorderBusy = StarRecorder->Busy();
 	UE_LOG(LogStarHUD, Display, TEXT("Recorder: %s"), *StarRecorder->Status());
 	if (!bWasRecording)
 	{
@@ -1334,12 +1340,15 @@ void AStarHUD::StartRecording()
 
 void AStarHUD::TickRecording(float DeltaSeconds)
 {
+	// One message when capture ends, and one when the file is saved or lost.
 	const bool bRecording = StarRecorder->Recording();
-	if (bWasRecording && !bRecording)
+	const bool bBusy = StarRecorder->Busy();
+	if ((bWasRecording && !bRecording) || (bWasRecorderBusy && !bBusy))
 	{
-		Notify(StarRecorder->Status());
+		Notify(StarRecorder->Status(), StarRecorder->Failed());
 	}
 	bWasRecording = bRecording;
+	bWasRecorderBusy = bBusy;
 
 	if (RecordDelay > RecordClearSeconds)
 	{

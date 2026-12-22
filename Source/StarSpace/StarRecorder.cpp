@@ -1,5 +1,8 @@
 #include "StarRecorder.h"
 
+#include "StarTools.h"
+#include "StarVideo.h"
+
 #include "Containers/Ticker.h"
 #include "Engine/Engine.h"
 #include "Engine/GameEngine.h"
@@ -16,7 +19,6 @@
 #include "Logging/LogMacros.h"
 #include "Math/UnrealMathUtility.h"
 #include "Misc/DateTime.h"
-#include "Misc/FileHelper.h"
 #include "Misc/Paths.h"
 #include "Misc/ScopeLock.h"
 #include "PixelFormat.h"
@@ -25,19 +27,7 @@
 #include "Widgets/SViewport.h"
 
 #include <atomic>
-
-#if PLATFORM_MAC
-#include <crt_externs.h>
-#include <errno.h>
-#include <fcntl.h>
-#include <signal.h>
-#include <spawn.h>
-#include <stdio.h>
-#include <string.h>
-#include <sys/types.h>
-#include <sys/wait.h>
-#include <unistd.h>
-#endif
+#include <string>
 
 DEFINE_LOG_CATEGORY_STATIC(LogStarRecorder, Log, All);
 
@@ -48,11 +38,10 @@ namespace StarRecorderPrivate
 	constexpr int32 GrabberSurfaces = 3;
 	constexpr double DrainTimeoutSeconds = 1.5;
 	constexpr double EncoderExitTimeoutSeconds = 60.0;
-	constexpr double EncoderInterruptTimeoutSeconds = 5.0;
+	constexpr double EncoderDiscardTimeoutSeconds = 2.0;
 	constexpr double ShutdownTimeoutSeconds = 30.0;
-	const TCHAR* const FfmpegPath = TEXT("/opt/homebrew/bin/ffmpeg");
 
-	static_assert(sizeof(FColor) == 4, "FColor must be 4 bytes for raw BGRA piping");
+	static_assert(sizeof(FColor) == 4, "FColor must be 4 bytes, like the frames StarVideoWriter takes");
 
 	struct FPayload : public IFramePayload
 	{
@@ -69,26 +58,6 @@ namespace StarRecorderPrivate
 	{
 		const int64 Whole = static_cast<int64>(FMath::Max(0.0, Seconds));
 		return FString::Printf(TEXT("%02lld:%02lld"), static_cast<long long>(Whole / 60), static_cast<long long>(Whole % 60));
-	}
-
-	FString LastLogLine(const FString& LogFile)
-	{
-		FString Text;
-		if (!FFileHelper::LoadFileToString(Text, *LogFile))
-		{
-			return FString();
-		}
-		TArray<FString> Lines;
-		Text.ParseIntoArrayLines(Lines, true);
-		for (int32 LineIndex = Lines.Num() - 1; LineIndex >= 0; --LineIndex)
-		{
-			const FString Trimmed = Lines[LineIndex].TrimStartAndEnd();
-			if (!Trimmed.IsEmpty())
-			{
-				return Trimmed.Left(240);
-			}
-		}
-		return FString();
 	}
 
 	FString SanitizeLabel(const FString& Label)
@@ -131,57 +100,36 @@ namespace StarRecorderPrivate
 	}
 }
 
-// Owns the ffmpeg child process and feeds it raw BGRA frames on its own thread.
+// Starts the encoder and feeds it raw BGRA frames on its own thread.
 class FStarRecorderWriter final : public FRunnable
 {
 public:
 	FStarRecorderWriter(const FString& InFinalPath, FIntPoint InSize, int32 InFps)
 		: FinalPath(InFinalPath)
 		, PartPath(InFinalPath + TEXT(".part"))
-		, LogPath(FPaths::ChangeExtension(InFinalPath, TEXT("ffmpeg.log")))
 		, Size(InSize)
 		, Fps(InFps)
+		, WakeEvent(FPlatformProcess::GetSynchEventFromPool(false))
 	{
 	}
 
 	virtual ~FStarRecorderWriter() override
 	{
-		if (Thread)
-		{
-			Abort();
-			Join();
-		}
-		if (WakeEvent)
-		{
-			FPlatformProcess::ReturnSynchEventToPool(WakeEvent);
-			WakeEvent = nullptr;
-		}
+		Abort();
+		Join();
+		FPlatformProcess::ReturnSynchEventToPool(WakeEvent);
 	}
 
-	bool Launch(FString& OutError)
+	bool Launch()
 	{
-#if PLATFORM_MAC
-		if (!SpawnEncoder(OutError))
-		{
-			return false;
-		}
-		WakeEvent = FPlatformProcess::GetSynchEventFromPool(false);
 		Thread = FRunnableThread::Create(this, TEXT("StarRecorderWriter"), 0, TPri_Normal);
-		if (!Thread)
-		{
-			KillEncoder(SIGKILL);
-			CloseStdin();
-			int32 IgnoredExit = 0;
-			WaitEncoder(EncoderShortWait, IgnoredExit);
-			IFileManager::Get().Delete(*PartPath, false, true, true);
-			OutError = TEXT("Could not start the recorder writer thread");
-			return false;
-		}
-		return true;
-#else
-		OutError = TEXT("Recording is only implemented on macOS");
-		return false;
-#endif
+		return Thread != nullptr;
+	}
+
+	// True once the encoder has proved that it works and takes frames.
+	bool IsReady() const
+	{
+		return bReady;
 	}
 
 	// Returns false when the queue is full; the frame is dropped and later filled by duplication.
@@ -206,22 +154,15 @@ public:
 			bFinishRequested = true;
 			RequestedTotal = InTotalFrames;
 		}
-		if (WakeEvent)
-		{
-			WakeEvent->Trigger();
-		}
+		WakeEvent->Trigger();
 	}
 
+	// Ends at once without a file, also while the encoder is starting.
 	void Abort()
 	{
-		bAbortRequested.store(true);
-#if PLATFORM_MAC
-		KillEncoder(SIGKILL);
-#endif
-		if (WakeEvent)
-		{
-			WakeEvent->Trigger();
-		}
+		bAbortRequested = true;
+		Encoder.Abort();
+		WakeEvent->Trigger();
 	}
 
 	void Join()
@@ -240,6 +181,12 @@ public:
 		return bDone;
 	}
 
+	bool HasFailed() const
+	{
+		FScopeLock ResultLock(&Lock);
+		return bFailed;
+	}
+
 	FString ResultMessage() const
 	{
 		FScopeLock ResultLock(&Lock);
@@ -248,7 +195,17 @@ public:
 
 	virtual uint32 Run() override
 	{
-#if PLATFORM_MAC
+		if (!Encoder.Open(TCHAR_TO_UTF8(*PartPath), Size.X, Size.Y, Fps))
+		{
+			Discard(EncoderError());
+			return 0;
+		}
+		if (IsBasicFormat())
+		{
+			UE_LOG(LogStarRecorder, Warning, TEXT("H.264 does not work here, so this recording is MPEG-4: %s"), *EncoderError());
+		}
+		bReady = true;
+
 		for (;;)
 		{
 			WakeEvent->Wait(100);
@@ -264,9 +221,9 @@ public:
 				Total = RequestedTotal;
 			}
 
-			if (bAbortRequested.load())
+			if (bAbortRequested)
 			{
-				Discard(TEXT("Recording aborted"));
+				Discard(FString());
 				return 0;
 			}
 
@@ -274,6 +231,7 @@ public:
 			{
 				if (!Consume(Frame))
 				{
+					Discard(EncoderError());
 					return 0;
 				}
 			}
@@ -284,222 +242,38 @@ public:
 				return 0;
 			}
 		}
-#else
-		return 0;
-#endif
 	}
 
 private:
-	static constexpr double EncoderShortWait = 2.0;
-
-	void Complete(bool bSucceeded, const FString& InMessage)
+	bool IsBasicFormat() const
 	{
-		if (bSucceeded)
-		{
-			UE_LOG(LogStarRecorder, Log, TEXT("%s"), *InMessage);
-		}
-		else
+		return Encoder.Format() != "H.264";
+	}
+
+	FString EncoderError() const
+	{
+		return UTF8_TO_TCHAR(Encoder.Error().c_str());
+	}
+
+	void Complete(bool bInFailed, const FString& InMessage)
+	{
+		if (bInFailed)
 		{
 			UE_LOG(LogStarRecorder, Warning, TEXT("%s"), *InMessage);
 		}
+		else
+		{
+			UE_LOG(LogStarRecorder, Log, TEXT("%s"), *InMessage);
+		}
 		FScopeLock ResultLock(&Lock);
 		Message = InMessage;
+		bFailed = bInFailed;
 		bDone = true;
-	}
-
-#if PLATFORM_MAC
-	bool SpawnEncoder(FString& OutError)
-	{
-		const FString SizeArg = FString::Printf(TEXT("%dx%d"), Size.X, Size.Y);
-		const FString RateArg = FString::Printf(TEXT("%d"), Fps);
-		const TArray<FString> Args = {
-			StarRecorderPrivate::FfmpegPath,
-			TEXT("-hide_banner"), TEXT("-loglevel"), TEXT("warning"), TEXT("-y"),
-			TEXT("-f"), TEXT("rawvideo"), TEXT("-pix_fmt"), TEXT("bgra"),
-			TEXT("-video_size"), SizeArg, TEXT("-framerate"), RateArg,
-			TEXT("-i"), TEXT("pipe:0"),
-			TEXT("-an"),
-			TEXT("-vf"), TEXT("scale=out_color_matrix=bt709:out_range=tv,format=yuv420p"),
-			TEXT("-c:v"), TEXT("libx264"), TEXT("-preset"), TEXT("veryfast"), TEXT("-crf"), TEXT("18"),
-			TEXT("-pix_fmt"), TEXT("yuv420p"),
-			TEXT("-colorspace"), TEXT("bt709"), TEXT("-color_primaries"), TEXT("bt709"),
-			TEXT("-color_trc"), TEXT("bt709"), TEXT("-color_range"), TEXT("tv"),
-			TEXT("-r"), RateArg,
-			TEXT("-movflags"), TEXT("+faststart"),
-			TEXT("-f"), TEXT("mp4"),
-			PartPath
-		};
-
-		TArray<TArray<ANSICHAR>> ArgStorage;
-		ArgStorage.Reserve(Args.Num());
-		for (const FString& Arg : Args)
-		{
-			const FTCHARToUTF8 Converted(*Arg);
-			TArray<ANSICHAR>& Buffer = ArgStorage.AddDefaulted_GetRef();
-			Buffer.Append(Converted.Get(), Converted.Length());
-			Buffer.Add('\0');
-		}
-		TArray<char*> Argv;
-		Argv.Reserve(ArgStorage.Num() + 1);
-		for (TArray<ANSICHAR>& Buffer : ArgStorage)
-		{
-			Argv.Add(Buffer.GetData());
-		}
-		Argv.Add(nullptr);
-
-		const FTCHARToUTF8 LogUtf8(*LogPath);
-
-		int PipeFds[2] = { -1, -1 };
-		if (::pipe(PipeFds) != 0)
-		{
-			OutError = FString::Printf(TEXT("pipe() failed: %s"), UTF8_TO_TCHAR(::strerror(errno)));
-			return false;
-		}
-		::fcntl(PipeFds[0], F_SETFD, FD_CLOEXEC);
-		::fcntl(PipeFds[1], F_SETFD, FD_CLOEXEC);
-		::fcntl(PipeFds[1], F_SETNOSIGPIPE, 1);
-
-		posix_spawn_file_actions_t Actions;
-		posix_spawn_file_actions_init(&Actions);
-		posix_spawn_file_actions_adddup2(&Actions, PipeFds[0], STDIN_FILENO);
-		posix_spawn_file_actions_addopen(&Actions, STDOUT_FILENO, "/dev/null", O_WRONLY, 0);
-		posix_spawn_file_actions_addopen(&Actions, STDERR_FILENO, LogUtf8.Get(), O_WRONLY | O_CREAT | O_TRUNC, 0644);
-
-		posix_spawnattr_t Attributes;
-		posix_spawnattr_init(&Attributes);
-		sigset_t DefaultSignals;
-		sigemptyset(&DefaultSignals);
-		sigaddset(&DefaultSignals, SIGPIPE);
-		sigaddset(&DefaultSignals, SIGINT);
-		sigaddset(&DefaultSignals, SIGTERM);
-		posix_spawnattr_setsigdefault(&Attributes, &DefaultSignals);
-		sigset_t EmptyMask;
-		sigemptyset(&EmptyMask);
-		posix_spawnattr_setsigmask(&Attributes, &EmptyMask);
-		posix_spawnattr_setpgroup(&Attributes, 0);
-		posix_spawnattr_setflags(&Attributes, static_cast<short>(POSIX_SPAWN_CLOEXEC_DEFAULT | POSIX_SPAWN_SETSIGDEF | POSIX_SPAWN_SETSIGMASK | POSIX_SPAWN_SETPGROUP));
-
-		pid_t ChildPid = -1;
-		const int SpawnResult = ::posix_spawn(&ChildPid, Argv[0], &Actions, &Attributes, Argv.GetData(), *_NSGetEnviron());
-
-		posix_spawn_file_actions_destroy(&Actions);
-		posix_spawnattr_destroy(&Attributes);
-		::close(PipeFds[0]);
-
-		if (SpawnResult != 0)
-		{
-			::close(PipeFds[1]);
-			OutError = FString::Printf(TEXT("Could not launch ffmpeg: %s"), UTF8_TO_TCHAR(::strerror(SpawnResult)));
-			return false;
-		}
-
-		FScopeLock ProcessLock(&Lock);
-		EncoderPid = ChildPid;
-		StdinFd = PipeFds[1];
-		bReaped = false;
-		return true;
-	}
-
-	void KillEncoder(int Signal)
-	{
-		FScopeLock ProcessLock(&Lock);
-		if (EncoderPid > 0 && !bReaped)
-		{
-			::kill(EncoderPid, Signal);
-		}
-	}
-
-	void CloseStdin()
-	{
-		if (StdinFd >= 0)
-		{
-			::close(StdinFd);
-			StdinFd = -1;
-		}
-	}
-
-	// Polls until the encoder exits; escalates to SIGINT then SIGKILL after the timeout.
-	bool WaitEncoder(double TimeoutSeconds, int32& OutExitCode)
-	{
-		OutExitCode = -1;
-		const double Begin = FPlatformTime::Seconds();
-		bool bInterrupted = false;
-		bool bKilled = false;
-		for (;;)
-		{
-			{
-				FScopeLock ProcessLock(&Lock);
-				if (EncoderPid <= 0 || bReaped)
-				{
-					return false;
-				}
-				int WaitStatus = 0;
-				const pid_t Result = ::waitpid(EncoderPid, &WaitStatus, WNOHANG);
-				if (Result == EncoderPid)
-				{
-					bReaped = true;
-					if (WIFEXITED(WaitStatus))
-					{
-						OutExitCode = WEXITSTATUS(WaitStatus);
-						return true;
-					}
-					OutExitCode = WIFSIGNALED(WaitStatus) ? 128 + WTERMSIG(WaitStatus) : -1;
-					return false;
-				}
-				if (Result < 0 && errno != EINTR)
-				{
-					bReaped = true;
-					return false;
-				}
-			}
-
-			const double Waited = FPlatformTime::Seconds() - Begin;
-			if (!bInterrupted && Waited > TimeoutSeconds)
-			{
-				UE_LOG(LogStarRecorder, Warning, TEXT("ffmpeg did not exit in time; interrupting"));
-				KillEncoder(SIGINT);
-				bInterrupted = true;
-			}
-			else if (!bKilled && Waited > TimeoutSeconds + StarRecorderPrivate::EncoderInterruptTimeoutSeconds)
-			{
-				KillEncoder(SIGKILL);
-				bKilled = true;
-			}
-			FPlatformProcess::Sleep(0.01f);
-		}
-	}
-
-	bool WriteBytes(const uint8* Data, int64 NumBytes)
-	{
-		const uint8* Cursor = Data;
-		int64 Remaining = NumBytes;
-		while (Remaining > 0)
-		{
-			if (bAbortRequested.load())
-			{
-				WriteError = TEXT("aborted");
-				return false;
-			}
-			const size_t Chunk = static_cast<size_t>(FMath::Min<int64>(Remaining, 1 << 20));
-			const ssize_t Wrote = ::write(StdinFd, Cursor, Chunk);
-			if (Wrote < 0)
-			{
-				if (errno == EINTR)
-				{
-					continue;
-				}
-				WriteError = UTF8_TO_TCHAR(::strerror(errno));
-				return false;
-			}
-			Cursor += Wrote;
-			Remaining -= Wrote;
-		}
-		return true;
 	}
 
 	bool WriteFrame(const TArray<FColor>& Pixels)
 	{
-		if (!WriteBytes(reinterpret_cast<const uint8*>(Pixels.GetData()), static_cast<int64>(Pixels.Num()) * sizeof(FColor)))
+		if (!Encoder.Write(reinterpret_cast<const uint8*>(Pixels.GetData())))
 		{
 			return false;
 		}
@@ -518,119 +292,91 @@ private:
 		{
 			if (!WriteFrame(Fill))
 			{
-				FailWrite();
 				return false;
 			}
 		}
 		if (!WriteFrame(Frame.Pixels))
 		{
-			FailWrite();
 			return false;
 		}
 		LastPixels = MoveTemp(Frame.Pixels);
 		return true;
 	}
 
-	void FailWrite()
-	{
-		if (bAbortRequested.load())
-		{
-			Discard(TEXT("Recording aborted"));
-			return;
-		}
-		CloseStdin();
-		int32 ExitCode = 0;
-		WaitEncoder(EncoderShortWait, ExitCode);
-		IFileManager::Get().Delete(*PartPath, false, true, true);
-		const FString Detail = StarRecorderPrivate::LastLogLine(LogPath);
-		Complete(false, FString::Printf(TEXT("Recording failed writing to ffmpeg (%s)%s%s. Log: %s"),
-			*WriteError, Detail.IsEmpty() ? TEXT("") : TEXT(": "), *Detail, *LogPath));
-	}
-
+	// Ends without a file. The reason matters only if nobody asked for this.
 	void Discard(const FString& Reason)
 	{
-		KillEncoder(SIGKILL);
-		CloseStdin();
-		int32 ExitCode = 0;
-		WaitEncoder(EncoderShortWait, ExitCode);
+		// The encoder must be gone first, or it could create the file again.
+		Encoder.Close(StarRecorderPrivate::EncoderDiscardTimeoutSeconds);
 		IFileManager::Get().Delete(*PartPath, false, true, true);
-		Complete(false, Reason);
+		if (bAbortRequested)
+		{
+			Complete(false, TEXT("Recording cancelled"));
+			return;
+		}
+		const FString Known = Reason.IsEmpty() ? FString(TEXT("the encoder stopped")) : Reason;
+		const FString Problem = UTF8_TO_TCHAR(StarToolsProblem().c_str());
+		if (!Problem.IsEmpty())
+		{
+			UE_LOG(LogStarRecorder, Warning, TEXT("%s"), *Known);
+		}
+		Complete(true, TEXT("Recording failed: ") + (Problem.IsEmpty() ? Known : Problem));
 	}
 
 	void Finalize(int64 Total)
 	{
 		if (LastPixels.Num() == 0)
 		{
-			Discard(TEXT("Recording failed: no frames were captured"));
+			Discard(TEXT("no frames were captured"));
 			return;
 		}
 		while (NextIndex < Total)
 		{
 			if (!WriteFrame(LastPixels))
 			{
-				FailWrite();
+				Discard(EncoderError());
 				return;
 			}
 		}
-		CloseStdin();
-
-		int32 ExitCode = -1;
-		const bool bExited = WaitEncoder(StarRecorderPrivate::EncoderExitTimeoutSeconds, ExitCode);
-		if (!bExited || ExitCode != 0)
+		if (!Encoder.Close(StarRecorderPrivate::EncoderExitTimeoutSeconds))
 		{
-			IFileManager::Get().Delete(*PartPath, false, true, true);
-			const FString Detail = StarRecorderPrivate::LastLogLine(LogPath);
-			Complete(false, FString::Printf(TEXT("ffmpeg failed (exit %d)%s%s. Log: %s"),
-				ExitCode, Detail.IsEmpty() ? TEXT("") : TEXT(": "), *Detail, *LogPath));
+			Discard(EncoderError());
 			return;
 		}
-
-		if (IFileManager::Get().FileSize(*PartPath) <= 0)
+		if (!IFileManager::Get().Move(*FinalPath, *PartPath))
 		{
-			Complete(false, FString::Printf(TEXT("ffmpeg produced no output. Log: %s"), *LogPath));
+			Complete(true, FString::Printf(TEXT("Recording could not be renamed. It is in %s"), *PartPath));
 			return;
 		}
-
-		const FTCHARToUTF8 FromUtf8(*PartPath);
-		const FTCHARToUTF8 ToUtf8(*FinalPath);
-		if (::rename(FromUtf8.Get(), ToUtf8.Get()) != 0)
-		{
-			Complete(false, FString::Printf(TEXT("Could not rename %s: %s"), *PartPath, UTF8_TO_TCHAR(::strerror(errno))));
-			return;
-		}
-		IFileManager::Get().Delete(*LogPath, false, true, true);
-
-		Complete(true, FString::Printf(TEXT("Saved %s (%s, %lld frames)"),
+		Complete(false, FString::Printf(TEXT("Saved %s%s (%s, %lld frames)"),
 			*FPaths::GetCleanFilename(FinalPath),
+			IsBasicFormat() ? TEXT(" in a basic format") : TEXT(""),
 			*StarRecorderPrivate::FormatClock(static_cast<double>(NextIndex) / Fps),
 			static_cast<long long>(NextIndex)));
 	}
-#endif
 
 	const FString FinalPath;
 	const FString PartPath;
-	const FString LogPath;
 	const FIntPoint Size;
 	const int32 Fps;
 
-	FEvent* WakeEvent = nullptr;
+	StarVideoWriter Encoder;
+	FEvent* const WakeEvent;
 	FRunnableThread* Thread = nullptr;
+	std::atomic<bool> bReady { false };
 	std::atomic<bool> bAbortRequested { false };
 
 	mutable FCriticalSection Lock;
 	TArray<StarRecorderPrivate::FQueuedFrame> Queue;
 	bool bFinishRequested = false;
 	int64 RequestedTotal = 0;
-	int32 EncoderPid = -1;
-	bool bReaped = true;
 	bool bDone = false;
+	bool bFailed = false;
 	FString Message;
 
 	// Worker-thread only.
-	int32 StdinFd = -1;
 	int64 NextIndex = 0;
 	TArray<FColor> LastPixels;
-	FString WriteError;
 };
 
 FStarRecorder::FStarRecorder()
@@ -680,11 +426,6 @@ void FStarRecorder::Start(UGameViewportClient* Viewport, const FString& Label)
 		Fail(FString::Printf(TEXT("viewport too small (%dx%d)"), ViewSize.X, ViewSize.Y));
 		return;
 	}
-	if (!FPaths::FileExists(FfmpegPath))
-	{
-		Fail(FString::Printf(TEXT("ffmpeg not found at %s"), FfmpegPath));
-		return;
-	}
 
 	const FString Directory = FPaths::ConvertRelativePathToFull(FPaths::ProjectSavedDir() / TEXT("Movies"));
 	if (!IFileManager::Get().MakeDirectory(*Directory, true))
@@ -695,35 +436,39 @@ void FStarRecorder::Start(UGameViewportClient* Viewport, const FString& Label)
 	const FString Stamp = FDateTime::Now().ToString(TEXT("%Y%m%d-%H%M%S-%s"));
 	const FString Path = Directory / FString::Printf(TEXT("StarSpace_%s_%s.mp4"), *SanitizeLabel(Label), *Stamp);
 
-	TUniquePtr<FStarRecorderWriter> NewWriter = MakeUnique<FStarRecorderWriter>(Path, EvenSize, FramesPerSecond);
-	FString LaunchError;
-	if (!NewWriter->Launch(LaunchError))
+	Writer = MakeUnique<FStarRecorderWriter>(Path, EvenSize, FramesPerSecond);
+	if (!Writer->Launch())
 	{
-		Fail(LaunchError);
+		Writer.Reset();
+		Fail(TEXT("could not start the writer thread"));
 		return;
 	}
-
-	Writer = MoveTemp(NewWriter);
-	Grabber = MakeUnique<FFrameGrabber>(SceneViewport.ToSharedRef(), EvenSize, PF_B8G8R8A8, GrabberSurfaces);
-	Grabber->StartCapturingFrames();
 
 	CapturedViewport = SceneViewport;
 	ViewportSize = ViewSize;
 	FrameSize = EvenSize;
 	OutputPath = Path;
-	StartSeconds = FPlatformTime::Seconds();
-	StopSeconds = StartSeconds;
 	PendingRequests = 0;
 	NextRequestIndex = 0;
 	TotalFrames = 0;
 	CapturedFrames = 0;
 	DroppedFrames = 0;
+	bFailed = false;
 	State = EState::Recording;
 	LastMessage.Reset();
-
-	UE_LOG(LogStarRecorder, Log, TEXT("Recording %dx%d @%d fps to %s"), EvenSize.X, EvenSize.Y, FramesPerSecond, *Path);
-	RequestFrame(StartSeconds);
 	RegisterTicker();
+}
+
+// The encoder is ready. Nothing before this moment is part of the recording.
+void FStarRecorder::BeginCapture(const TSharedRef<FSceneViewport>& SceneViewport)
+{
+	using namespace StarRecorderPrivate;
+
+	Grabber = MakeUnique<FFrameGrabber>(SceneViewport, FrameSize, PF_B8G8R8A8, GrabberSurfaces);
+	Grabber->StartCapturingFrames();
+	StartSeconds = FPlatformTime::Seconds();
+	UE_LOG(LogStarRecorder, Log, TEXT("Recording %dx%d @%d fps to %s"), FrameSize.X, FrameSize.Y, FramesPerSecond, *OutputPath);
+	RequestFrame(StartSeconds);
 }
 
 void FStarRecorder::Stop()
@@ -732,10 +477,18 @@ void FStarRecorder::Stop()
 	{
 		return;
 	}
+	if (!Grabber.IsValid())
+	{
+		// The encoder is still starting, so there is nothing to save.
+		Writer->Abort();
+		LastMessage = TEXT("Recording cancelled");
+		State = EState::Finalizing;
+		return;
+	}
 	StopSeconds = FPlatformTime::Seconds();
 	PumpFrames();
 	TotalFrames = FMath::Max<int64>(1, static_cast<int64>(FMath::FloorToDouble((StopSeconds - StartSeconds) * StarRecorderPrivate::FramesPerSecond)));
-	if (Grabber.IsValid() && Grabber->IsCapturingFrames())
+	if (Grabber->IsCapturingFrames())
 	{
 		Grabber->StopCapturingFrames();
 	}
@@ -748,17 +501,35 @@ bool FStarRecorder::Recording() const
 	return State == EState::Recording;
 }
 
+bool FStarRecorder::Busy() const
+{
+	return State != EState::Idle;
+}
+
+bool FStarRecorder::Failed() const
+{
+	return bFailed;
+}
+
 FString FStarRecorder::Status() const
 {
 	switch (State)
 	{
 	case EState::Recording:
+		if (!Grabber.IsValid())
+		{
+			return TEXT("Starting");
+		}
 		return FString::Printf(TEXT("REC %s  %dx%d @%d fps  %lld captured, %lld dropped"),
 			*StarRecorderPrivate::FormatClock(FPlatformTime::Seconds() - StartSeconds),
 			FrameSize.X, FrameSize.Y, StarRecorderPrivate::FramesPerSecond,
 			static_cast<long long>(CapturedFrames), static_cast<long long>(DroppedFrames));
 	case EState::Draining:
 	case EState::Finalizing:
+		if (!LastMessage.IsEmpty())
+		{
+			return LastMessage;
+		}
 		return FString::Printf(TEXT("Finalizing %s (%s)"),
 			*FPaths::GetCleanFilename(OutputPath),
 			*StarRecorderPrivate::FormatClock(StopSeconds - StartSeconds));
@@ -790,7 +561,7 @@ void FStarRecorder::Shutdown()
 		{
 			if (FPlatformTime::Seconds() - WaitStart > StarRecorderPrivate::ShutdownTimeoutSeconds)
 			{
-				// Killing ffmpeg also releases a writer blocked on a full pipe.
+				UE_LOG(LogStarRecorder, Warning, TEXT("The encoder did not finish in time, so %s is lost"), *OutputPath);
 				Writer->Abort();
 				break;
 			}
@@ -809,6 +580,7 @@ bool FStarRecorder::TickRecorder(float DeltaSeconds)
 	switch (State)
 	{
 	case EState::Recording:
+	{
 		if (Writer->IsDone())
 		{
 			ReleaseGrabber();
@@ -816,15 +588,24 @@ bool FStarRecorder::TickRecorder(float DeltaSeconds)
 			State = EState::Idle;
 			break;
 		}
-		if (const TSharedPtr<FSceneViewport> Current = CapturedViewport.Pin(); !Current.IsValid() || Current->GetSizeXY() != ViewportSize)
+		const TSharedPtr<FSceneViewport> Current = CapturedViewport.Pin();
+		if (!Current.IsValid() || Current->GetSizeXY() != ViewportSize)
 		{
 			UE_LOG(LogStarRecorder, Warning, TEXT("Viewport resized or closed; ending the recording"));
 			Stop();
 			break;
 		}
-		PumpFrames();
-		RequestFrame(NowSeconds);
+		if (Grabber.IsValid())
+		{
+			PumpFrames();
+			RequestFrame(NowSeconds);
+		}
+		else if (Writer->IsReady())
+		{
+			BeginCapture(Current.ToSharedRef());
+		}
 		break;
+	}
 
 	case EState::Draining:
 		PumpFrames();
@@ -929,16 +710,14 @@ void FStarRecorder::CollectWriterResult()
 {
 	Writer->Join();
 	LastMessage = Writer->ResultMessage();
-	if (LastMessage.IsEmpty())
-	{
-		LastMessage = TEXT("Recording ended");
-	}
+	bFailed = Writer->HasFailed();
 	Writer.Reset();
 }
 
 void FStarRecorder::Fail(const FString& Message)
 {
 	LastMessage = FString::Printf(TEXT("Recording error: %s"), *Message);
+	bFailed = true;
 	UE_LOG(LogStarRecorder, Warning, TEXT("%s"), *LastMessage);
 }
 

@@ -54,6 +54,9 @@ public:
 
 	FString Status() const;
 
+	/** Each error once, for a message on screen. The status line is too short for some. Empty when there is none. */
+	FString TakeError();
+
 private:
 	void AdvanceVideo(double Seconds);
 	void Render();
@@ -61,6 +64,7 @@ private:
 	void DrawGlints(UCanvas* Canvas) const;
 	void DrawOcean(UCanvas* Canvas) const;
 	void DrawLogo(UCanvas* Canvas) const;
+	void SetError(const FString& Reason);
 	bool PickFile(const FString& Title, const TArray<FString>& Extensions, FString& OutPath);
 
 	TWeakObjectPtr<UWorld> WorldRef;
@@ -78,5 +82,6 @@ private:
 	double DemoTime = 0.0;
 	bool bPlaying = true;
 	FString LastError;
+	FString NewError;
 	FString LastDirectory;
 };

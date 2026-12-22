@@ -211,6 +211,7 @@ private:
 
 	double RecordDelay = -1.0;
 	bool bWasRecording = false;
+	bool bWasRecorderBusy = false;
 
 	EStarCalibration CalibrationPhase = EStarCalibration::Idle;
 	double CalibrationPhaseStart = 0.0;
