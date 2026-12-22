@@ -67,4 +67,18 @@ Goal from Sam: a working render of the 3D building with the visual projected ont
 - Building size was re-solved from a public photo. Unreal's `StarBuilding.cpp` has not been changed to match.
 - Working files are in `Saved/Show` in the checkout at `/run/media/tiki/Obsidian/Code/oklathon-demo-2026`. `visual/` holds the wall frames and `render/` the 3D frames. The 3D pass resumes by skipping frames already there.
 
-Next: finish the 960-frame 3D pass, run `show/deliver.sh Saved/Show`, then watch all four files.
+### Result, 2026-12-22
+
+All 960 frames of the 3D pass are rendered and the four videos are in `Saved/Show/final` with `SHA256SUMS`. That folder is not in Git.
+
+| Check | Result |
+|---|---|
+| Every video decoded start to finish | 960 frames, 32 s, 30 fps, H.264 |
+| Wall frames, `show/check_visual.py` | No jumps on either wall |
+| 3D frames, `show/check_render.py` | None missing or black. The only jumps are the planned lamp flicker and switch-off before frame 42 |
+| Render from the solved camera against the public photo | Beams, windows, door and roof edge line up on the front. The side roofline drifts slightly |
+| Frames decoded from the finished 3D video | Looked at across the whole show |
+
+Not tested: a real projector, brightness, the corner pin on the wall, and the wall videos inside the Unreal app.
+
+Next: measure the front wall, compare the windows with the alignment picture, then try the corner-pin file on site.

@@ -19,7 +19,7 @@ They land in `Saved/Show/final`, which Git ignores.
 | `starspace46-wall-side.mp4` | 2240x960 continuation for the side wall, if there is a second projector |
 | `starspace46-align-*.png` | Still pictures for lining up the corners |
 
-The videos are 30 fps, 32 seconds and silent. They start and end on black, so they loop.
+The videos are 30 fps, 32 seconds and silent. The wall videos start and end on black, so they loop. The 3D render opens and closes on the building's canopy lamps, with the camera in a different place.
 
 ## Put it on the wall
 
