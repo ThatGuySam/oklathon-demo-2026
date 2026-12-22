@@ -540,7 +540,7 @@ for f in range(args.start, args.end + 1, args.step):
     aim(t)
     level = house_level(t)
     for lamp in house:
-        lamp.energy = 95 * level
+        lamp.energy = 230 * level
     LAMP.node_tree.nodes["Principled BSDF"].inputs["Emission Strength"].default_value = 30 * level
     for key, tex in throwers.items():
         path = os.path.join(args.visual, key, f"{f:05d}.jpg")

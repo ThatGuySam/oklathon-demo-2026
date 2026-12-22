@@ -6,7 +6,7 @@ work=$1
 out=$work/final
 mkdir -p "$out"
 tags=(-colorspace bt709 -color_primaries bt709 -color_trc bt709 -color_range tv)
-x264=(-c:v libx264 -preset slow -pix_fmt yuv420p -movflags +faststart -an "${tags[@]}")
+x264=(-threads "${THREADS:-0}" -c:v libx264 -preset slow -pix_fmt yuv420p -movflags +faststart -an "${tags[@]}")
 
 frames=$(find "$work/render" -name '?????.png' 2>/dev/null | wc -l)
 if [ "$frames" -eq 960 ]; then
