@@ -45,7 +45,7 @@ Read README.md for onboarding, AGENTS.md for contribution rules and docs/researc
 | `./Launch.command -StarSmoke` | Run the viewport test and write captures locally | Passed message, then inspect Saved/StarSmoke and Saved/Movies |
 | `./Launch.command` | Build and run the studio locally | The venue appears |
 | `scripts/unreal/make-materials.sh` | Rebuild `Content/Materials` locally | Two saved materials |
-| `scripts/package-mac.sh` | Build the standalone Mac app locally | Zip and `SHA256SUMS` in `Saved/Release` |
+| `scripts/package-mac.sh` | Build the standalone Mac app locally with FFmpeg inside, test it and zip it. Downloads our FFmpeg and opens the app for about a minute | Zip and `SHA256SUMS` in `Saved/Release/<version>`. It writes neither if a check fails |
 | `open -n -W -a PATH/StarSpace.app --args -StarSmoke` | Run the viewport test on a packaged app | `PASS` in the newest `result.txt` under `~/Library/Application Support/Epic/StarSpace/Saved/StarSmoke` |
 | `gh release create vVERSION FILES` | **Publish** files for anyone to download | The release page lists them with matching checksums |
 
@@ -57,7 +57,7 @@ Run `./Launch.command` from this checkout. StarSpace opens no port. The engine's
 
 The GitHub repository has been public since 2026-12-21, so commits and release files are visible to everyone. Main runs Guardrails on push. There is no deployment target. Commit, push and release only with explicit authority.
 
-To release, set `ProjectVersion` in `Config/DefaultGame.ini`, run `scripts/package-mac.sh`, run the smoke test on the packaged app once as is and once with `-sm5` for M1 Macs, then push and create the release from that commit. The app has an ad-hoc signature and is not notarized. Do not add the engine's `DesktopPlatform` module or anything else from its Developer or Editor folders to the runtime module, because Epic's license keeps those out of public downloads.
+To release, set `ProjectVersion` in `Config/DefaultGame.ini` and the year in `Packaging/LICENSE.txt`, then run `scripts/package-mac.sh`. It stops if a check or the smoke test fails. Unzip the result in a new folder and run the smoke test there with `-sm5`, the path M1 Macs use. Then push and create the release from that commit. The release page needs the FFmpeg credit with its source link, and both Unreal notices from `LICENSE.txt`. The app has an ad-hoc signature and is not notarized. Do not add the engine's `DesktopPlatform` module or anything else from its Developer or Editor folders to the runtime module, because Epic's license keeps those out of public downloads.
 
 ## Sensitive-data boundary
 

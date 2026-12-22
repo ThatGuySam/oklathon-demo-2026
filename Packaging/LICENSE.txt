@@ -1,0 +1,32 @@
+StarSpace licence
+
+1. Using and sharing StarSpace
+
+StarSpace is free to use. You may share it with anyone, as long as you share it
+unchanged.
+
+2. No warranty
+
+StarSpace comes as it is, with no warranty of any kind.
+
+3. The Unreal Engine parts
+
+StarSpace contains parts of Unreal Engine, which belongs to Epic Games, Inc.
+Epic Games makes no representations and gives no warranties or conditions of any
+kind for those parts, and has no liability for them.
+
+StarSpace uses Unreal® Engine. Unreal® is a trademark or registered trademark of
+Epic Games, Inc. in the United States of America and elsewhere.
+
+Unreal® Engine, Copyright 1998 – 2026, Epic Games, Inc. All rights reserved.
+
+4. FFmpeg
+
+StarSpace plays and records video with two separate programs, ffmpeg and
+ffprobe. They come from the FFmpeg project (https://ffmpeg.org) and belong to
+its authors, not to StarSpace. They are under the GNU Lesser General Public
+License (LGPL), version 2.1, which comes with StarSpace. Section 1 above does not
+apply to them, and nothing on this page limits your rights under the LGPL.
+
+Their source code, and the scripts that built them, are here:
+https://github.com/ThatGuySam/oklathon-demo-2026/releases/tag/ffmpeg-9.0.3
