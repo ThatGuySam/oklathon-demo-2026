@@ -1,0 +1,4 @@
+# Git on Windows may change line ends, and bash cannot run a script with carriage returns.
+*.sh text eol=lf
+# A patch needs its lines that hold a single space.
+*.patch -whitespace
