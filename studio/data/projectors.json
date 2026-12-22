@@ -1,0 +1,710 @@
+[
+  {
+    "id": "panasonic-pt-rz21k",
+    "brand": "Panasonic",
+    "model": "PT-RZ21K",
+    "lumens": 20000,
+    "lumensBasis": "ISO 21118",
+    "width": 1920,
+    "height": 1200,
+    "contrast": 20000,
+    "light": "laser",
+    "throwMin": 1.67,
+    "throwMax": 2.41,
+    "shiftV": 0.55,
+    "shiftH": 0.2,
+    "outdoorRated": false,
+    "noiseDb": 46,
+    "watts": 1510,
+    "weightKg": 49,
+    "sources": [
+      {
+        "url": "https://pna-b2b-storage-mkt.s3.amazonaws.com/production/258000_rz21k_spec_en.pdf",
+        "read": "2026-12-22"
+      },
+      {
+        "url": "https://docs.connect.panasonic.com/projector/products/rz21k/spec/",
+        "read": "2026-12-22"
+      }
+    ],
+    "notes": "Throw is for lens ET-D75LE20. Also rated 21,000 lm at centre. Maker's shift wording: 'Vertical (from center of screen) ±55 %' and 'Horizontal (from center of screen) ±20 %'. The maker's diagram draws the limits as 0.55 V and 0.2 H of the full projected height and width. Contrast is dynamic (Dynamic Contrast 3). No native figure is given. Watts is the maximum; 1,217 W in Normal mode. Weight is without a lens. Light falls to about half on 100-120 V. No weather rating was found on the pages read, so outdoorRated is false."
+  },
+  {
+    "id": "panasonic-pt-rz31k",
+    "brand": "Panasonic",
+    "model": "PT-RZ31K",
+    "lumens": 30000,
+    "lumensBasis": "ISO 21118",
+    "width": 1920,
+    "height": 1200,
+    "contrast": 20000,
+    "light": "laser",
+    "throwMin": 1.67,
+    "throwMax": 2.41,
+    "shiftV": 0.55,
+    "shiftH": 0.2,
+    "outdoorRated": false,
+    "noiseDb": 49,
+    "watts": 2870,
+    "weightKg": 79,
+    "sources": [
+      {
+        "url": "https://eu.connect.panasonic.com/sites/default/files/media/document/2024-04/rz31k_spec_en_0.pdf",
+        "read": "2026-12-22"
+      },
+      {
+        "url": "https://eu.connect.panasonic.com/sites/default/files/media/document/2024-04/et-d75le20_spec_en_5.pdf",
+        "read": "2026-12-22"
+      },
+      {
+        "url": "https://docs.connect.panasonic.com/projector/products/rz31k/accessories/",
+        "read": "2026-12-22"
+      }
+    ],
+    "notes": "Throw is for lens ET-D75LE20 / ET-D3LES20 at WUXGA, from Panasonic's lens sheet and accessories page. The RZ31K spec file lists 1.79-2.59:1, but the lens sheet gives that range for 4K+ models, and the spec file's own distance table works out to about 1.66-2.42:1. Rated 30,000 lm in High mode, or 31,000 lm at centre; 25,000 lm in Normal mode. Maker's shift wording: '±55% ... from center of screen, powered' and '±20% ... from center of screen, powered'. The maker's diagram draws the limits as 0.55 V and 0.2 H of the full projected height and width. Contrast is dynamic (Dynamic Contrast 3). No native figure is given. Watts is the maximum; 2,310 W average in High mode. Weight is taken as the body only. No weather rating was found on the pages read, so outdoorRated is false."
+  },
+  {
+    "id": "panasonic-pt-rq35k",
+    "brand": "Panasonic",
+    "model": "PT-RQ35K",
+    "lumens": 30500,
+    "lumensBasis": "ISO 21118",
+    "width": 3840,
+    "height": 2400,
+    "contrast": 20000,
+    "light": "laser",
+    "throwMin": 1.67,
+    "throwMax": 2.41,
+    "shiftV": 0.55,
+    "shiftH": 0.2,
+    "outdoorRated": false,
+    "noiseDb": 49,
+    "watts": 2550,
+    "weightKg": 69.8,
+    "sources": [
+      {
+        "url": "https://ap.connect.panasonic.com/sites/default/files/media/document/2025-02/rq35k_spec_en.pdf",
+        "read": "2026-12-22"
+      }
+    ],
+    "notes": "Throw is for lens ET-D3LES20 / ET-D75LE20. Also rated 32,000 lm at centre. Standard is ISO/IEC 21118:2020. The chips are 1920 x 1200; 3840 x 2400 is made by pixel shifting (Quad Pixel Drive). Maker's shift wording: 'From the origin point of the lens mounter', vertical ±55%, horizontal ±20%. The maker's diagram draws the limits as 0.55 V and 0.2 H of the full projected height and width. Contrast is dynamic (Dynamic Contrast 3). No native figure is given. Watts is the maximum; 2,060 W in Normal mode. The projector ships without a lens. Light falls to about one third on 100-120 V. No weather rating was found on the pages read, so outdoorRated is false."
+  },
+  {
+    "id": "barco-udx-4k32",
+    "brand": "Barco",
+    "model": "UDX-4K32",
+    "lumens": 29000,
+    "lumensBasis": "ANSI",
+    "width": 3840,
+    "height": 2400,
+    "contrast": 2200,
+    "light": "laser",
+    "throwMin": 1.49,
+    "throwMax": 2.02,
+    "shiftV": 0.65,
+    "shiftH": 0.2,
+    "outdoorRated": false,
+    "noiseDb": 52,
+    "watts": 3100,
+    "weightKg": 92,
+    "sources": [
+      {
+        "url": "https://assets.barco.com/m/68e96a3b1d09716e/original/UDX-4K32-en-Spec-sheet.pdf",
+        "read": "2026-12-22"
+      },
+      {
+        "url": "http://cdn-docs.av-iq.com/other/PGWU-62L_LenManual.pdf",
+        "read": "2026-12-22"
+      },
+      {
+        "url": "https://www.rebeam-shop.com/media/d2/3d/68/1647430903/Barco%20UDM-W15-Installation%20Manual-ENG.pdf",
+        "read": "2026-12-22"
+      },
+      {
+        "url": "https://www.rentex.com/wp-content/uploads/2017/06/Barco-UDX-4K32-User-Manual.pdf",
+        "read": "2026-12-22"
+      }
+    ],
+    "notes": "Throw is for the TLD+ 1.5-2.0:1 lens (R9862010). 1.49-2.02:1 is Barco's figure for 0.9 inch WQXGA / 4K chips in its UDM manual; the UDX-4K32 has the same chip size and resolution. 29,000 is the ANSI figure in 4K UHD mode. The sheet also gives 30,000 ANSI in WQXGA mode, 31,000 centre and 33,000 ISO, all ±10%. The chips are 2560 x 1600; 3840 x 2400 is processed output. Contrast is full field; 20,000:1 with DynaBlack. Maker's shift wording: 'Vertical between -100% to +130%, depending on lens. Horizontal up to +/-40%, depending on lens'. Barco's UDM manual says 100% shift moves the picture centre by half the screen size, and its lens primer agrees, so +130% becomes 0.65 and 40% becomes 0.20. The other vertical direction is -100%, which is 0.50. In table mount, +130% moves the picture up. Both limits cannot be reached at once. The sheet says the range depends on the lens; a separate value for this lens was not found. Watts is the maximum; 2,900 W nominal. The sheet does not say if weight includes a lens. Barco's UDX-4K32 user manual says not to expose it to rain or moisture, so outdoorRated is false."
+  },
+  {
+    "id": "barco-udm-4k22",
+    "brand": "Barco",
+    "model": "UDM-4K22",
+    "lumens": 19000,
+    "lumensBasis": "ANSI",
+    "width": 3840,
+    "height": 2400,
+    "contrast": 2200,
+    "light": "laser",
+    "throwMin": 1.49,
+    "throwMax": 2.02,
+    "shiftV": 0.65,
+    "shiftH": 0.2,
+    "outdoorRated": false,
+    "noiseDb": 48,
+    "watts": 2200,
+    "weightKg": 48,
+    "sources": [
+      {
+        "url": "https://assets.barco.com/m/5baeef26d9138bb3/original/UDM-4K22-en-Spec-sheet.pdf",
+        "read": "2026-12-22"
+      },
+      {
+        "url": "http://cdn-docs.av-iq.com/other/PGWU-62L_LenManual.pdf",
+        "read": "2026-12-22"
+      },
+      {
+        "url": "https://www.rebeam-shop.com/media/d2/3d/68/1647430903/Barco%20UDM-W15-Installation%20Manual-ENG.pdf",
+        "read": "2026-12-22"
+      }
+    ],
+    "notes": "Throw is for the TLD+ 1.5-2.0:1 lens (R9862010) on the 4K UDM, from Barco's UDM installation manual. The sheet also gives 20,000 centre and 22,000 ISO lumens, all ±10%. An older sheet hosted by a rental house gives 18,500 ANSI in 4K UHD mode. The chips are 2560 x 1600; 3840 x 2400 is processed output. Contrast is full field; 20,000:1 with DynaBlack. Maker's shift wording: 'Vertical between -100% to +130%, depending on lens. Horizontal up to +/-40%, depending on lens'. Barco's UDM manual says 100% shift moves the picture centre by half the screen size, and its lens primer agrees, so +130% becomes 0.65 and 40% becomes 0.20. The other vertical direction is -100%, which is 0.50. In table mount, +130% moves the picture up. Both limits cannot be reached at once. The sheet says the range depends on the lens; a separate value for this lens was not found. Watts is the maximum at 230 V; 1,800 W nominal. The sheet does not say if weight includes a lens. Barco's UDM manual says: 'The projector is designed for indoor use only. Never operate the unit outdoors.' Outdoor use needs a weatherproof enclosure."
+  },
+  {
+    "id": "barco-hdx-w20-flex",
+    "brand": "Barco",
+    "model": "HDX-W20 FLEX",
+    "lumens": 20000,
+    "lumensBasis": "centre",
+    "width": 1920,
+    "height": 1200,
+    "contrast": 1850,
+    "light": "lamp",
+    "throwMin": 1.39,
+    "throwMax": 1.87,
+    "shiftV": 0.6,
+    "shiftH": 0.2,
+    "outdoorRated": false,
+    "noiseDb": 53,
+    "watts": 2850,
+    "weightKg": 50,
+    "sources": [
+      {
+        "url": "https://assets.barco.com/m/2a7cc1ec7df0d6e7/original/HDX-W20-FLEX-en-Spec-sheet.pdf",
+        "read": "2026-12-22"
+      },
+      {
+        "url": "http://cdn-docs.av-iq.com/other/PGWU-62L_LenManual.pdf",
+        "read": "2026-12-22"
+      },
+      {
+        "url": "https://www.projectorcentral.com/Barco-HDX-W20_FLEX.htm",
+        "read": "2026-12-22"
+      },
+      {
+        "url": "https://www.audiogeneral.com/store/products/view/0601-1310",
+        "read": "2026-12-22"
+      }
+    ],
+    "notes": "Throw is for the TLD+ 1.5-2.0:1 lens (R9862010). ProjectorCentral lists it at 1.39-1.87:1 on this projector, and a dealer page gives the same for WUXGA; 1.5-2.0:1 is the SXGA+ figure. Barco's sheet states centre lumens only; ProjectorCentral lists 18,500 ANSI, so use that for a fair comparison with ANSI models. Xenon lamp, 1,000 hours typical, so aging matters. Contrast is standard mode; 2,600:1 in high contrast mode. Maker's shift wording: 'Vertical: -30% to +120% / Horizontal: -40% to +40% on zoom lenses (memorized)'. Barco's lens primer says it counts shift in percent of half the image height or width, so +120% becomes 0.60 and 40% becomes 0.20. The other vertical direction is only -30%, which is 0.15. ProjectorCentral gives smaller limits: +110% / -10% vertical and 30% horizontal; Barco's current sheet is used here. The sheet does not say if weight includes a lens. Discontinued in January 2020 according to ProjectorCentral. No weather rating was found on the pages read, so outdoorRated is false."
+  },
+  {
+    "id": "christie-griffyn-4k32-rgb",
+    "brand": "Christie",
+    "model": "Griffyn 4K32-RGB",
+    "lumens": 30000,
+    "lumensBasis": "ANSI",
+    "width": 4096,
+    "height": 2160,
+    "contrast": null,
+    "light": "laser",
+    "throwMin": 1.45,
+    "throwMax": 2.17,
+    "shiftV": 0.275,
+    "shiftH": 0.1,
+    "outdoorRated": false,
+    "noiseDb": 46,
+    "watts": 2600,
+    "weightKg": 77.3,
+    "sources": [
+      {
+        "url": "https://www.christiedigital.com/globalassets/resources/public/griffyn-4k32-rgb-datasheet.pdf",
+        "read": "2026-12-22"
+      },
+      {
+        "url": "https://www.christiedigital.com/globalassets/resources/public/020-103422-08-Christie-LIT-TECH-REF-Griffyn-Series-LTR.pdf",
+        "read": "2026-12-22"
+      },
+      {
+        "url": "https://pdf.myprojectorlamps.com/projector-manuals/pdf/CHRISTIE/CHRISTIE%20MIRAGE%204K.pdf",
+        "read": "2026-12-22"
+      },
+      {
+        "url": "https://www.christiedigital.com/products/end-of-production/projectors/griffyn-4k32-rgb/",
+        "read": "2026-12-22"
+      }
+    ],
+    "notes": "Throw and shift are for the 1.45-2.17:1 high brightness zoom (144-130105-XX). Christie also gives 34,000 ISO lumens; 30,000 ANSI is a 9-point average. Contrast is null because Christie only gives 5000:1 with a high-contrast lens, and that lens cuts light by 30%. Maker's shift wording: 'Vertical and horizontal offset (%)', '+/- 55% V, +/- 20% H'. Christie counts offset in percent of half the image height or width (stated in its Mirage 4K manual; the lens table for this model does not repeat it), so 55% becomes 0.275 and 20% becomes 0.10. Noise is standard fan mode; 43 dBA in quiet mode. Watts is the maximum. Weight is without a lens. RGB laser. Christie lists it as end of production. No weather rating was found on the pages read, so outdoorRated is false."
+  },
+  {
+    "id": "christie-boxer-4k30",
+    "brand": "Christie",
+    "model": "Boxer 4K30",
+    "lumens": 29000,
+    "lumensBasis": "ANSI",
+    "width": 4096,
+    "height": 2160,
+    "contrast": 2000,
+    "light": "lamp",
+    "throwMin": 1.45,
+    "throwMax": 2.17,
+    "shiftV": 0.275,
+    "shiftH": 0.1,
+    "outdoorRated": false,
+    "noiseDb": 49,
+    "watts": 3800,
+    "weightKg": 73,
+    "sources": [
+      {
+        "url": "https://www.christiedigital.com/products/end-of-support/projectors/boxer-4k30/",
+        "read": "2026-12-22"
+      },
+      {
+        "url": "https://www.christiedigital.com/globalassets/resources/public/020-102164-11-Christie-LIT-TECH-REF-Boxer-LTR.pdf",
+        "read": "2026-12-22"
+      },
+      {
+        "url": "https://www.christiedigital.com/globalassets/resources/public/020-101902-14-Christie-LIT-GUID-SET-Boxer-4K.pdf",
+        "read": "2026-12-22"
+      },
+      {
+        "url": "https://pdf.myprojectorlamps.com/projector-manuals/pdf/CHRISTIE/CHRISTIE%20MIRAGE%204K.pdf",
+        "read": "2026-12-22"
+      },
+      {
+        "url": "https://rentalhouse.sqm.eu/gb/front/751-christie-boxer-4k30.html",
+        "read": "2026-12-22"
+      }
+    ],
+    "notes": "Throw and shift are for the 1.45-2.17:1 high brightness zoom (144-130105-XX). Christie also gives 30,000 centre and 32,500 ISO lumens. Maker's shift wording: 'Vertical & horizontal offset (%)', '+/- 55% V, +/- 20% H'. Christie counts offset in percent of half the image height or width (stated in its Mirage 4K manual; the lens table for this model does not repeat it), so 55% becomes 0.275 and 20% becomes 0.10. Noise comes from a rental house (SQM), not from Christie. Watts is the maximum on the main 200-240 V input. Weight is without a lens. Six mercury lamps, 1,500 hours to 70% brightness, so aging matters. End of production October 2022, end of support October 2025. No weather rating was found on the pages read, so outdoorRated is false."
+  },
+  {
+    "id": "epson-eb-l30000u",
+    "brand": "Epson",
+    "model": "EB-L30000U (Pro L30000UNL)",
+    "lumens": 30000,
+    "lumensBasis": "ISO 21118",
+    "width": 1920,
+    "height": 1200,
+    "contrast": 3500,
+    "light": "laser",
+    "throwMin": 1.74,
+    "throwMax": 2.35,
+    "shiftV": 0.65,
+    "shiftH": 0.3,
+    "outdoorRated": false,
+    "noiseDb": 49,
+    "watts": 2325,
+    "weightKg": 63.8,
+    "sources": [
+      {
+        "url": "http://download3.ebz.epson.net/dsc/f/03/00/11/82/62/5851bd7554b96fae25246eec6c6ef427ff21da09/Specification_L30000Useries_v110_EN.pdf",
+        "read": "2026-12-22"
+      },
+      {
+        "url": "https://www.epson.co.uk/en_GB/products/projector/professional/eb-l30000u-projector/p/29812",
+        "read": "2026-12-22"
+      },
+      {
+        "url": "https://www.epson.com.au/products/projectors-for-business-education/l-series/eb-l30000unl",
+        "read": "2026-12-22"
+      }
+    ],
+    "notes": "Throw is for lens ELPLM12. Native panel is 1920 x 1200; 4K Enhancement shifts pixels. Contrast is native, from Epson UK; Epson also gives over 2,500,000:1 dynamic. Maker's shift wording: 'Vertical approx. 65%, horizontal approx. 30%', drawn as 'V × 65%' of the picture. V is the full picture height. The lens cannot reach both limits at once: at full horizontal shift there is no vertical shift. Watts is the rated maximum on 200-240 V; 1,748 W normal use. Weight is without lens and handle. No weather rating was found on the pages read, so outdoorRated is false."
+  },
+  {
+    "id": "epson-eb-pu2220b",
+    "brand": "Epson",
+    "model": "EB-PU2220B",
+    "lumens": 20000,
+    "lumensBasis": "ISO 21118",
+    "width": 1920,
+    "height": 1200,
+    "contrast": 2000,
+    "light": "laser",
+    "throwMin": 1.57,
+    "throwMax": 2.56,
+    "shiftV": 0.6,
+    "shiftH": 0.18,
+    "outdoorRated": false,
+    "noiseDb": 45,
+    "watts": 1301,
+    "weightKg": 24.4,
+    "sources": [
+      {
+        "url": "https://files.support.epson.com/pdf/specs/specifications_ebpu2220series_en_r100.pdf",
+        "read": "2026-12-22"
+      },
+      {
+        "url": "https://www.epson.eu/en_EU/products/projector/professional/eb-pu2220b-projector/p/34365",
+        "read": "2026-12-22"
+      },
+      {
+        "url": "https://www.epson.com.au/products/projectors-for-business-education/pu-series/eb-pu2220b",
+        "read": "2026-12-22"
+      }
+    ],
+    "notes": "Throw is for lens ELPLM15. Native panel is 1920 x 1200; 4K Enhancement shifts pixels. Contrast is native, from Epson Europe; Epson pages give 2,500,000:1 or 5,000,000:1 dynamic. Maker's shift wording: 'Maximum vertical direction: Approx. ±60%', 'Maximum horizontal direction: Approx. ±18%', drawn as 'V x 60%' of the picture. Read as percent of the full image. At full horizontal shift the vertical limit falls to 32%. Watts is normal mode on 220-240 V. Weight is without a lens. Needs 200 V or more for full brightness. No weather rating was found on the pages read, so outdoorRated is false."
+  },
+  {
+    "id": "epson-eb-pu1008b",
+    "brand": "Epson",
+    "model": "EB-PU1008B",
+    "lumens": 8500,
+    "lumensBasis": "ISO 21118",
+    "width": 1920,
+    "height": 1200,
+    "contrast": 2000,
+    "light": "laser",
+    "throwMin": 1.44,
+    "throwMax": 2.32,
+    "shiftV": 0.67,
+    "shiftH": 0.3,
+    "outdoorRated": false,
+    "noiseDb": 36,
+    "watts": 559,
+    "weightKg": 16.3,
+    "sources": [
+      {
+        "url": "https://files.support.epson.com/pdf/specs/specifications_ebpu2010series_en_r106.pdf",
+        "read": "2026-12-22"
+      },
+      {
+        "url": "https://images.visunextgroup.com/documents/manufacturer-1000018845-pdf-1-en-datasheet.pdf",
+        "read": "2026-12-22"
+      },
+      {
+        "url": "https://www.epson.com.au/products/projectors-for-business-education/pu-series/eb-pu1008bnl",
+        "read": "2026-12-22"
+      }
+    ],
+    "notes": "Throw is for lens ELPLM08. Lenses are sold separately. Lumens standard: ISO 21118:2020. Maker's shift wording: 'Maximum vertical direction: Approx. ±67%' and 'Maximum horizontal direction: Approx. ±30%'. Percent of the full image: Epson's distance table moves a 135 cm high image from 158 cm below the lens to 24 cm above. Full vertical and full horizontal shift may not be available together. Contrast is the maker's native figure; it also claims over 5,000,000:1 dynamic. Native contrast is from the sheet for the white version, EB-PU1008W, which shares this specification. Watts is 100-120 V, Normal mode. The projector is sold without a lens; the ELPLM08 adds 1.2 kg. 4K is by pixel shifting; the panels are 1920 x 1200. No weather rating found."
+  },
+  {
+    "id": "panasonic-pt-rz770",
+    "brand": "Panasonic",
+    "model": "PT-RZ770",
+    "lumens": 7000,
+    "lumensBasis": "ISO 21118",
+    "width": 1920,
+    "height": 1200,
+    "contrast": 10000,
+    "light": "laser",
+    "throwMin": 1.7,
+    "throwMax": 2.4,
+    "shiftV": 0.5,
+    "shiftH": 0.1,
+    "outdoorRated": false,
+    "noiseDb": 36,
+    "watts": 825,
+    "weightKg": 23.2,
+    "sources": [
+      {
+        "url": "https://docs.connect.panasonic.com/projector/products/rz770/spec/",
+        "read": "2026-12-22"
+      },
+      {
+        "url": "https://na.panasonic.com/ns/207570_rz770_rz660_manual_en.pdf",
+        "read": "2026-12-22"
+      }
+    ],
+    "notes": "Throw is for the supplied standard zoom lens (ET-DLE170). Lumens standard: ISO/IEC 21118:2012. Also rated 7,200 lm at centre. Shift is uneven. Maker's wording: 'Optical axis shift (from center of screen)', vertical '+50 %, -16 %', horizontal '+30 %, -10 %'. The manual draws these as 0.5 V and 0.16 V of 'projected image height V', so percent of the full image. shiftV 0.5 holds in one direction only; the other is 0.16. shiftH is the smaller side, 0.1; the other side reaches 0.3. Contrast is dynamic (Dynamic Contrast Mode 3); no native figure given. Watts is the maximum; 593 W in Normal mode. Weight is with the supplied lens. No weather rating found."
+  },
+  {
+    "id": "optoma-zu720tst",
+    "brand": "Optoma",
+    "model": "ZU720TST",
+    "lumens": 7000,
+    "lumensBasis": "unstated",
+    "width": 1920,
+    "height": 1200,
+    "contrast": 1100,
+    "light": "laser",
+    "throwMin": 0.75,
+    "throwMax": 0.95,
+    "shiftV": 0.5,
+    "shiftH": 0.15,
+    "outdoorRated": false,
+    "noiseDb": 29,
+    "watts": 510,
+    "weightKg": 12.9,
+    "sources": [
+      {
+        "url": "https://www.optomausa.com/product/zu720tst",
+        "read": "2026-12-22"
+      },
+      {
+        "url": "https://region-resource.optoma.com/products/import/Documents/dbb0c49f-3761-4478-9591-4f9a85f46117.pdf",
+        "read": "2026-12-22"
+      },
+      {
+        "url": "https://region-resource.optoma.com/products/import/Documents/9f20e8dc-cd49-44cb-81cf-906b163f37cb.pdf",
+        "read": "2026-12-22"
+      },
+      {
+        "url": "https://www.projectorcentral.com/optoma-zu720tst.htm",
+        "read": "2026-12-22"
+      },
+      {
+        "url": "https://region-resource.optoma.com/products/import/Documents/e820721c-83f1-4513-9422-0ee870004085.pdf",
+        "read": "2026-12-22"
+      }
+    ],
+    "notes": "Short throw, built-in lens with 1.26x zoom. Optoma prints only '7,000 lumens' with no standard. ProjectorCentral lists it as ANSI. Maker's shift wording: 'The display position can be shifted upwards up to 50% elevation of the display' and 'up to 15% of the width of the display'. Percent of the full image. At full vertical shift the manual allows 0% horizontal shift without dark corners. Contrast is the maker's full on/off figure; 1,000,000:1 is dynamic. The IP5X rating is for dust in the optical engine only. It says nothing about rain. ProjectorCentral marks it discontinued in May 2023; the ZU820TST has the same throw and shift."
+  },
+  {
+    "id": "epson-eb-l630su",
+    "brand": "Epson",
+    "model": "EB-L630SU (PowerLite L630SU)",
+    "lumens": 6000,
+    "lumensBasis": "ISO 21118",
+    "width": 1920,
+    "height": 1200,
+    "contrast": 2500000,
+    "light": "laser",
+    "throwMin": 0.8,
+    "throwMax": 0.8,
+    "shiftV": 0.5,
+    "shiftH": 0.2,
+    "outdoorRated": false,
+    "noiseDb": 38,
+    "watts": 358,
+    "weightKg": 8.4,
+    "sources": [
+      {
+        "url": "https://download3.ebz.epson.net/dsc/f/03/00/13/67/06/b6b487e2195fe3e46266495744b017cb6090e335/Specification_EBL735Useries_v104_EN.pdf",
+        "read": "2026-12-22"
+      },
+      {
+        "url": "https://mediaserver.goepson.com/ImConvServlet/imconv/13141c5e47d150f72823ade64c2a65f29688308c/original?assetDescr=EB-L530U+-+L630U+-+L630SU+-+L730U.pdf",
+        "read": "2026-12-22"
+      }
+    ],
+    "notes": "Short throw, fixed lens. Epson prints a throw of 0.80 to 1.07, but its brochure says 'no optical zoom, only 1.35x digital zoom'. The real lens is fixed at 0.80. Going to 1.07 only shrinks the picture inside the panel, so it uses fewer pixels, and the unused pixels' light is lost. So throwMax is 0.80 here. The EB-L635SU has the same specification. Maker's shift wording: 'Maximum vertical direction: Approx. ± 50%', 'Maximum horizontal direction: Approx. ± 20%'. Percent of the full image: Epson's table moves a 135 cm high image from 135 cm below the lens to level with it. Largest listed image is 200 inches, 4.31 m wide. Contrast is dynamic; no native figure given. Watts is 100-120 V, Normal mode. No weather rating found."
+  },
+  {
+    "id": "optoma-zu607tst",
+    "brand": "Optoma",
+    "model": "ZU607TST",
+    "lumens": 6000,
+    "lumensBasis": "ISO 21118",
+    "width": 1920,
+    "height": 1200,
+    "contrast": 300000,
+    "light": "laser",
+    "throwMin": 0.58,
+    "throwMax": 0.58,
+    "shiftV": 0.6,
+    "shiftH": 0.04,
+    "outdoorRated": false,
+    "noiseDb": 36,
+    "watts": 366,
+    "weightKg": 6.3,
+    "sources": [
+      {
+        "url": "https://www.optomausa.com/product/zu607tst",
+        "read": "2026-12-22"
+      },
+      {
+        "url": "https://region-resource.optoma.com/products/import/Documents/79c3eb58-5fbf-499e-8eaf-606f341bc575.pdf",
+        "read": "2026-12-22"
+      },
+      {
+        "url": "https://region-resource.optoma.com/products/import/Documents/80ae7bb1-53fa-45d2-b243-bbaeb215462c.pdf",
+        "read": "2026-12-22"
+      },
+      {
+        "url": "https://www.optomaeurope.com/ContentStorage/Documents/79c3eb58-5fbf-499e-8eaf-606f341bc575.pdf",
+        "read": "2026-12-22"
+      }
+    ],
+    "notes": "Short throw, fixed lens. Optoma's European datasheet prints 'ISO 21118 brightness 6,000'. The US pages print only '6,000 lumens'. Vertical shift cannot be zero. The manual says 'Vertical: 100% to 110% ±3%', measured from the lens to the far edge of the image. So the image centre always sits 0.5 to 0.6 of the image height away from the lens axis. shiftV 0.6 is the far limit. The US page writes the same range as 'Vertical -100 ~ 110%'. Horizontal is '-4% to +4%', though the manual's distance table works out nearer 6%. Largest listed image is 300 inches, 6.46 m wide. Contrast is from the US pages, with no method given. The European datasheet prints 3,000,000:1 instead. Neither is a native DLP level. The IP6X rating is for dust in the optical engine only, not rain."
+  },
+  {
+    "id": "epson-eb-l530u",
+    "brand": "Epson",
+    "model": "EB-L530U (PowerLite L530U)",
+    "lumens": 5200,
+    "lumensBasis": "ISO 21118",
+    "width": 1920,
+    "height": 1200,
+    "contrast": 2500000,
+    "light": "laser",
+    "throwMin": 1.35,
+    "throwMax": 2.2,
+    "shiftV": 0.5,
+    "shiftH": 0.2,
+    "outdoorRated": false,
+    "noiseDb": 31,
+    "watts": 301,
+    "weightKg": 8.2,
+    "sources": [
+      {
+        "url": "https://download3.ebz.epson.net/dsc/f/03/00/13/67/06/b6b487e2195fe3e46266495744b017cb6090e335/Specification_EBL735Useries_v104_EN.pdf",
+        "read": "2026-12-22"
+      },
+      {
+        "url": "https://mediaserver.goepson.com/ImConvServlet/imconv/d35b20f8a3b9ca9520a2af4ff393d3a4de1c0a56/original?assetDescr=PowerLite_L530U_Specification_Sheet_CPD-60911R1_FINAL.pdf",
+        "read": "2026-12-22"
+      },
+      {
+        "url": "https://mediaserver.goepson.com/ImConvServlet/imconv/13141c5e47d150f72823ade64c2a65f29688308c/original?assetDescr=EB-L530U+-+L630U+-+L630SU+-+L730U.pdf",
+        "read": "2026-12-22"
+      }
+    ],
+    "notes": "Fixed lens, 1.6x zoom. Maker's shift wording: 'Maximum vertical direction: Approx. ± 50%', 'Maximum horizontal direction: Approx. ± 20%'. Percent of the full image. Epson disagrees with itself: one 2022-23 brochure says the L530U 'has no lens shift'. The specification document and the US sheet both list it, so we use it. Check the unit in hand. Contrast is dynamic; no native figure given. Watts is 100-120 V, Normal mode. No weather rating found."
+  },
+  {
+    "id": "epson-eb-2250u",
+    "brand": "Epson",
+    "model": "EB-2250U (PowerLite 2250U)",
+    "lumens": 5000,
+    "lumensBasis": "ISO 21118",
+    "width": 1920,
+    "height": 1200,
+    "contrast": 15000,
+    "light": "lamp",
+    "throwMin": 1.38,
+    "throwMax": 2.28,
+    "shiftV": 0,
+    "shiftH": 0,
+    "outdoorRated": false,
+    "noiseDb": 39,
+    "watts": 429,
+    "weightKg": 4.6,
+    "sources": [
+      {
+        "url": "https://www.doctorprint.gr/img/doctor-files/manuals/en/epson-eb-2250u-datasheet-en.pdf",
+        "read": "2026-12-22"
+      },
+      {
+        "url": "https://epson.com/For-Work/Projectors/Classroom/PowerLite-2250U-Full-HD-WUXGA-3LCD-Projector/p/V11H871020",
+        "read": "2026-12-22"
+      }
+    ],
+    "notes": "Older lamp model, common in rental and meeting rooms. Lumens standard: ISO 21118:2013. No lens shift is listed. The sheet gives a fixed 'Offset 10 : 1'. We read that as the image centre sitting about 0.41 of the image height above the lens axis. Contrast is as printed; native or dynamic is not stated. Watts is the US figure, Normal mode; the European sheet says 405 W. Lamp output drops with age. The datasheet was read on a reseller's copy. Rated for 5 to 35 C. No weather rating found."
+  },
+  {
+    "id": "optoma-zh450st",
+    "brand": "Optoma",
+    "model": "ZH450ST",
+    "lumens": 4200,
+    "lumensBasis": "unstated",
+    "width": 1920,
+    "height": 1080,
+    "contrast": 300000,
+    "light": "laser",
+    "throwMin": 0.496,
+    "throwMax": 0.496,
+    "shiftV": 0,
+    "shiftH": 0,
+    "outdoorRated": false,
+    "noiseDb": 36,
+    "watts": 173,
+    "weightKg": 3.0,
+    "sources": [
+      {
+        "url": "https://www.optomausa.com/product/zh450st",
+        "read": "2026-12-22"
+      },
+      {
+        "url": "https://region-resource.optoma.com/products/import/Documents/ad59bafc-c588-46cd-9fea-bf74d4387afc.pdf",
+        "read": "2026-12-22"
+      },
+      {
+        "url": "https://region-resource.optoma.com/products/import/Documents/02387d20-4b12-4d04-97e4-be316b803cf2.pdf",
+        "read": "2026-12-22"
+      },
+      {
+        "url": "https://www.projectorcentral.com/Optoma-ZH450ST-1080p-Laser-Projector-Review.htm",
+        "read": "2026-12-22"
+      },
+      {
+        "url": "https://luxhome.ai/pages/landing-page",
+        "read": "2026-12-22"
+      }
+    ],
+    "notes": "Short throw, fixed lens, no lens shift. Optoma prints only '4,200 lumens'. Expect less: ProjectorCentral measured 2,948 lumens in the brightest mode, 30% below the claim, and 2,517 in the next brightest. Allow for that in lightLoss. The manual gives a fixed offset of '115% @87.2\", tolerance ±5%'; the product page and datasheet say 116%. So the image centre sits about 0.65 of the image height above the lens axis. Largest listed image is 292 inches, 6.46 m wide. Contrast is as printed, with no method given; it is not a native DLP level. Noise is the product page maximum; the US datasheet says 34 dB. The manual gives 3.2 kg. The IP6X rating is for dust in the optical engine only, not rain. Luxedo sells it inside a weather-resistant steel housing for house projection."
+  },
+  {
+    "id": "benq-lh830st",
+    "brand": "BenQ",
+    "model": "LH830ST",
+    "lumens": 4000,
+    "lumensBasis": "ANSI",
+    "width": 1920,
+    "height": 1080,
+    "contrast": 3000000,
+    "light": "laser",
+    "throwMin": 0.496,
+    "throwMax": 0.496,
+    "shiftV": 0,
+    "shiftH": 0,
+    "outdoorRated": false,
+    "noiseDb": 30,
+    "watts": 250,
+    "weightKg": 3.4,
+    "sources": [
+      {
+        "url": "https://www.benq.eu/content/dam/newb2b/en-eu/projector/lh830st_lk830st/LH830ST_Datasheet_0625_EN.pdf",
+        "read": "2026-12-22"
+      },
+      {
+        "url": "https://www.benq.com/en-us/projector/house-mapping/lh830st.html",
+        "read": "2026-12-22"
+      },
+      {
+        "url": "https://www.benq.com/en-us/projector/house-mapping/lh830st/spec.html",
+        "read": "2026-12-22"
+      },
+      {
+        "url": "https://www.benq.com/en-us/support/faq/0326022.html",
+        "read": "2026-12-22"
+      },
+      {
+        "url": "https://www.benq.com/en-us/campaign/house-mapping-projector/setup-guide.html",
+        "read": "2026-12-22"
+      }
+    ],
+    "notes": "Short throw, fixed lens. BenQ sells it as a house mapping projector. No lens shift on the datasheet. 'Projection Offset 116.0%', so the image centre sits about 0.66 of the image height above the lens axis. Image size is 70 to 300 inches. Contrast is as printed: 'measured by Full On/Full Off standard'. It is far above native DLP levels, so treat it as dynamic. Watts is the maximum; 230 W normal. The IP6X rating is for dust in the light engine only, not rain. BenQ says an outdoor box is required and names one that fits."
+  },
+  {
+    "id": "optoma-gt2000hdr",
+    "brand": "Optoma",
+    "model": "GT2000HDR",
+    "lumens": 3500,
+    "lumensBasis": "unstated",
+    "width": 1920,
+    "height": 1080,
+    "contrast": 300000,
+    "light": "laser",
+    "throwMin": 0.496,
+    "throwMax": 0.496,
+    "shiftV": 0,
+    "shiftH": 0,
+    "outdoorRated": false,
+    "noiseDb": 34,
+    "watts": 139,
+    "weightKg": 3.0,
+    "sources": [
+      {
+        "url": "https://www.optomausa.com/product/gt2000hdr",
+        "read": "2026-12-22"
+      },
+      {
+        "url": "https://region-resource.optoma.com/products/import/Documents/0210fe0b-70d5-45cc-af45-595c6bf7dc3c.pdf",
+        "read": "2026-12-22"
+      },
+      {
+        "url": "https://region-resource.optoma.com/products/import/Documents/02387d20-4b12-4d04-97e4-be316b803cf2.pdf",
+        "read": "2026-12-22"
+      },
+      {
+        "url": "https://luxhome.ai/pages/landing-page",
+        "read": "2026-12-22"
+      }
+    ],
+    "notes": "Short throw, fixed lens, no lens shift. Optoma prints only '3,500 lumens'. The shared manual gives a fixed offset of '116% @87.2\", tolerance ±5%' for the version without a network port, which we take to be this one. The product page also says 116%. So the image centre sits about 0.66 of the image height above the lens axis. Contrast is as printed, with no method given; it is not a native DLP level. Watts is the product page maximum; the US datasheet says 115 W. The IP6X rating is for dust in the optical engine only, not rain. Luxedo sells it inside a weather-resistant steel housing for house projection."
+  }
+]

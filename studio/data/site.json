@@ -1,0 +1,31 @@
+{
+  "name": "StarSpace46",
+  "attribution": "Position and footprint © OpenStreetMap contributors, ODbL. Way 551559745.",
+  "position": { "latitude": 35.46685, "longitude": -97.53223, "basis": "mapped", "note": "Copied from the studio plan, read there 2026-12-22. Not checked again by the light lane." },
+  "timezone": { "value": "America/Chicago", "basis": "mapped" },
+  "elevationM": { "value": null, "basis": "assumption", "note": "Not stated in any project file. The sky model assumes sea level." },
+  "walls": {
+    "front": {
+      "azimuth": { "value": 180, "basis": "mapped", "note": "Within 1 degree, per the studio plan." },
+      "width": { "value": 29.26, "basis": "photo estimate", "note": "29.0 m on the map." },
+      "pictureHeight": { "value": 8.36, "basis": "photo estimate", "note": "Width divided by 3.5." },
+      "canopy": {
+        "depth": { "value": 2.3, "basis": "photo estimate" },
+        "underside": { "value": 7.09, "basis": "photo estimate" }
+      }
+    },
+    "east": {
+      "azimuth": { "value": 90, "basis": "mapped", "note": "Square to the front wall." },
+      "width": { "value": 29.26, "basis": "mapped", "note": "About 29.7 m on the map. The shared contract uses 29.26." },
+      "pictureHeight": { "value": 8.36, "basis": "photo estimate", "note": "Same height as the front picture. The 0.1 side picture was 7:3 on a 19.5 m wall." },
+      "canopy": null
+    }
+  },
+  "defaults": {
+    "streetLux": { "value": 5, "basis": "assumption", "note": "No source was opened. Measure it with a light meter at the wall after dark." },
+    "canopyLampLux": { "value": 20, "basis": "assumption", "note": "Average over the front wall. No source was opened. Measure it." },
+    "wallReflectance": { "value": 0.3, "basis": "assumption", "note": "Aged grey concrete. No source was opened." },
+    "groundReflectance": { "value": 0.2, "basis": "assumption", "note": "Dry pavement. No source was opened." },
+    "wetGroundReflectance": { "value": 0.1, "basis": "assumption", "note": "Wet pavement is darker. No source was opened." }
+  }
+}

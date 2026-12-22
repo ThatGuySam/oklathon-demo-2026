@@ -1,0 +1,65 @@
+import type { ProjectorSetup, Settings } from "../src/shared/types";
+
+/** Made-up values for tests only. They do not describe a real projector or a recommended setup. */
+export function sampleSettings(): Settings {
+  const projector = (id: string, slice: [number, number]): ProjectorSetup => ({
+    id,
+    spec: "custom",
+    custom: {
+      id: "custom",
+      brand: "Self-test",
+      model: "Self-test",
+      lumens: 10_000,
+      lumensBasis: "user",
+      width: 1920,
+      height: 1200,
+      contrast: null,
+      light: "unknown",
+      throwMin: 1,
+      throwMax: 2,
+      shiftV: 0,
+      shiftH: 0,
+      outdoorRated: false,
+      noiseDb: null,
+      watts: null,
+      weightKg: null,
+      sources: [],
+    },
+    enabled: true,
+    wall: "front",
+    position: [14.63, 2, 20],
+    target: [14.63, 4, 0],
+    throwRatio: 1.2,
+    lightLoss: 0.8,
+    slice,
+    overlap: 0.1,
+    displayId: null,
+    displayLabel: "",
+    corners: [[0, 0], [1, 0], [1, 1], [0, 1]],
+  });
+  return {
+    version: 1,
+    projectors: [projector("left", [0, 0.5]), projector("right", [0.5, 1])],
+    conditions: {
+      date: "2027-04-17",
+      time: "21:15",
+      weather: "clear",
+      streetLux: 5,
+      canopyLamps: false,
+      wallReflectance: 0.4,
+      wetGround: false,
+    },
+    tracking: {
+      enabled: false,
+      cameraLabel: "",
+      mode: "elsewhere",
+      wallCorners: [[0, 0], [1, 0], [1, 1], [0, 1]],
+      mirror: true,
+      character: "diver",
+      characterScale: 1,
+      maxPeople: 1,
+    },
+    show: { source: "built-in", playing: true, volume: 0 },
+    view: { mode: "preview", hideControls: false, exposure: "eye", testPattern: true },
+  };
+}

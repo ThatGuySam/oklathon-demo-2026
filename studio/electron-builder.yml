@@ -1,0 +1,58 @@
+appId: org.starspace46.studio
+productName: StarSpace Studio
+copyright: StarSpace Studio contributors
+directories:
+  output: release
+files:
+  - package.json
+  - dist/**
+  - dist-electron/**
+  # Everything the app needs is already bundled into the two folders above.
+  - "!node_modules/**"
+# Keeps the large show video outside the archive. Reads through the archive path still find it.
+asarUnpack:
+  - dist/media/**
+npmRebuild: false
+artifactName: StarSpace-Studio-${version}-${os}-${arch}.${ext}
+
+win:
+  target:
+    - target: nsis
+      arch: x64
+    - target: portable
+      arch: x64
+# Both Windows files end in .exe, so the name has to tell them apart.
+nsis:
+  artifactName: StarSpace-Studio-${version}-win-${arch}-installer.${ext}
+  oneClick: false
+  perMachine: false
+  allowToChangeInstallationDirectory: true
+portable:
+  artifactName: StarSpace-Studio-${version}-win-${arch}-portable.${ext}
+
+mac:
+  category: public.app-category.graphics-design
+  target:
+    - target: zip
+      arch: [arm64, x64]
+  # Ad-hoc signature. Apple has not checked the app, so the first start needs a right-click and Open.
+  identity: "-"
+  hardenedRuntime: false
+  gatekeeperAssess: false
+  notarize: false
+  extendInfo:
+    NSCameraUsageDescription: StarSpace Studio uses the camera to see where people are, so a cartoon body can follow them. Pictures are never saved or sent.
+
+linux:
+  category: Graphics
+  executableName: starspace-studio
+  # AppImage calls this architecture x86_64. The written-out name keeps all files alike.
+  artifactName: StarSpace-Studio-${version}-linux-x64.${ext}
+  # Wayland does not let an app choose a display for its window.
+  executableArgs:
+    - --ozone-platform=x11
+  target:
+    - target: AppImage
+      arch: x64
+    - target: tar.gz
+      arch: x64

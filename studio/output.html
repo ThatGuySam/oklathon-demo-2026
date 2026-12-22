@@ -1,0 +1,18 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>StarSpace Studio output</title>
+  </head>
+  <body class="output">
+    <canvas id="output" aria-label="Picture for one projector"></canvas>
+    <div id="corners"></div>
+    <div id="help" class="output-help" hidden>
+      <strong>Line up the corners</strong>
+      <span>Drag a corner, or press 1 to 4 and use the arrow keys. Shift moves faster. Alt moves finer.</span>
+      <span><kbd>T</kbd> test picture &nbsp; <kbd>C</kbd> finish &nbsp; <kbd>Esc</kbd> close all outputs</span>
+    </div>
+    <script type="module" src="./src/renderer/output.ts"></script>
+  </body>
+</html>
