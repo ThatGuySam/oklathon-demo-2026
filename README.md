@@ -1,31 +1,127 @@
 # Oklathon Demo 2026
 
 - `Tease:` Oklathon Demo 2026
-- `Lede:` Use a webcam to control a projected Unreal scene.
-- `Why it matters:` The demo needs to work under venue lighting and recover from tracking loss.
+- `Lede:` Rehearse video on a 3D StarSpace46 building, then warp the same picture onto a real wall.
+- `Why it matters:` The operator needs a clean projector output and a manual fallback at the venue.
 - `Go deeper:` [Project contract](PROJECT.md).
 
-This repository contains the setup guide and research. The following experiment is a proposal. There is no playable scene yet.
+StarSpace is a native Unreal Engine 5.9 app. It runs on **macOS only** today. The building is estimated from photos, and nothing has been measured with a projector or at the venue yet.
 
-## Mac setup
+## Launch
 
-1. Check the shader compiler with `xcrun metal --version`. If Xcode reports a missing Metal toolchain, run `xcodebuild -downloadComponent MetalToolchain`.
-2. Install [Epic Games Launcher](https://www.unrealengine.com/download), sign in and open **Unreal Engine → Library**.
-3. Choose a stable editor release. Keep templates enabled and check the disk estimate before installing. Skip unused target platforms and debugging symbols.
-4. Launch a blank Blueprint project and check that the viewport renders. Record the editor version before adding project assets.
+1. Install [Epic Games Launcher](https://www.unrealengine.com/download), sign in and install **Unreal Engine 5.9** from **Unreal Engine → Library**. Wait for the installation to finish.
+2. Install Xcode and check the shader compiler with `xcrun metal --version`. If the Metal toolchain is missing, run `xcodebuild -downloadComponent MetalToolchain`.
+3. Install FFmpeg with `brew install ffmpeg`. The app expects it at `/opt/homebrew/bin/ffmpeg`.
+4. Double-click `Launch.command` in Finder, or run it from Terminal:
+
+```sh
+./Launch.command --check    # inspect prerequisites only
+./Launch.command            # build, then open the studio
+./Launch.command --build    # build only
+./Launch.command --editor   # build, then open Unreal Editor and press Play
+```
+
+The first launch compiles shaders and takes longer. Set `UE_ROOT` if the engine is not in `/Users/Shared/Epic Games/UE_5.9`. Closing the Terminal window also quits the app.
+
+## Controls
+
+There are three views. The panel on screen shows the same commands as buttons, and **K** opens the full list.
+
+| Key | Action | Key | Action |
+|---|---|---|---|
+| **1** | 3D preview | **S** | Save projector corners |
+| **2** | Projector output | **O** | Load saved corners |
+| **3** | Camera setup | **M** | Reset points |
+| **Space** | Play or pause | **T** | Select the next point |
+| **V** | Open video | **C** | Camera on or off |
+| **L** | Open logo | **N** | Next camera |
+| **X** | Clear logo | **Enter** | Run calibration |
+| **D** | Reset demo content | **R** | Start or stop recording |
+| **0** | Reset the 3D view | **F** | Fullscreen |
+| **G** | Test grid | **H** | Hide or show controls |
+| **B** | Blackout | **Esc** | Cancel, or stop recording |
+
+| Mouse and arrows | 3D preview | Projector and camera views |
+|---|---|---|
+| Drag | Orbit the building | Move a corner or target |
+| Scroll | Zoom | Fine-tune a slider under the pointer |
+| Arrow keys | Orbit and zoom | Nudge the selected point by 1 pixel, or 10 with **Shift** |
+
+Drag the panel itself to move it out of the way in the preview and projector views.
+
+## Video and logo
+
+- **Video:** press **V** and choose a file. It loops, is fitted inside a 1920x1080 frame and has no sound. Frame rates above 60 are reduced to 60. The current picture stays up until the first frame is ready.
+- **Logo:** press **L** and choose a PNG or JPEG. A PNG with transparency keeps it. Place it with the **Logo X**, **Logo Y** and **Logo size** sliders.
+- **Start with content:** `./Launch.command -StarVideo=/path/to/show.mp4 -StarLogo=/path/to/logo.png`
+
+Both views use the same picture, so the content and logo placement match when you switch.
+
+## Align the projector
+
+**By hand.** This always works and needs no camera.
+
+1. Move the window to the projector display and press **F** for fullscreen.
+2. Press **2**, then **G** to show the test grid.
+3. Drag each corner to the edge of the wall. Use the arrow keys for the last few pixels. The grid's circle should look round.
+4. Press **G** to hide the grid, **S** to save and **H** to hide the controls.
+
+Saved corners load automatically at the next launch.
+
+**With a camera.** This has passed synthetic geometry tests only. Try it on a real wall before relying on it.
+
+1. Put the window on the projector display. Fix the camera in place with the whole target area in view.
+2. Press **3**, then **C**. macOS asks for camera permission the first time.
+3. Drag the four points to the target corners in the camera picture, clockwise from the top left.
+4. Press **Enter**. The projector shows black, then four white markers. Keep people out of the beam. **Esc** cancels.
+5. Check the result with **G**, adjust it by hand and press **S**.
+
+If calibration fails, the previous corners stay in place. Camera frames stay in memory on this Mac. The transform fits one flat surface, so a corner of the building needs a separate setup for each wall.
+
+## Record
+
+Press **R** in the preview or projector view. The controls disappear before capture starts. Press **R** again to stop. Files are silent H.264 MP4 at 30 fps and the size of the window, saved in `Saved/Movies`. Resizing the window ends the recording. `Saved` is not in Git, so copy out anything you want to keep.
+
+## System requirements
+
+Checked 2026-12-21 against Epic's Unreal Engine 5.9 pages. "Not stated" means those pages give no figure.
+
+| | macOS (supported now) | Windows (needs porting) | Linux (needs porting) |
+|---|---|---|---|
+| **OS** | [Sonoma 14.5 minimum, latest Sequoia recommended](https://dev.epicgames.com/documentation/en-us/unreal-engine/macos-development-requirements-for-unreal-engine) | [Windows 10 22H2 minimum, Windows 11 recommended](https://dev.epicgames.com/documentation/en-us/unreal-engine/hardware-and-software-specifications-for-unreal-engine) | [Ubuntu 22.04 or Rocky 8 to develop](https://dev.epicgames.com/documentation/en-us/unreal-engine/linux-development-requirements-for-unreal-engine) |
+| **CPU** | M1 or M2 minimum depending on rendering features, M3 recommended | Quad-core Intel or AMD, 2.5 GHz or faster | Quad-core Intel or AMD, 2.5 GHz or faster |
+| **Memory** | 16 GB minimum, 32 GB or more recommended | 32 GB recommended | 32 GB recommended |
+| **GPU** | Metal 1.2 compatible | DirectX 12 card with current drivers | GeForce 2080 recommended |
+| **Video memory** | Shared with system memory | 8 GB or more recommended | 8 GB or more recommended |
+| **Driver** | Included in macOS | Latest stable vendor driver | NVIDIA 570+, or AMD RADV 24.2.8+ |
+| **Compiler** | Xcode 26.0 minimum, 26.1.1 recommended | [Visual Studio 2022 17.14+ or 2026 18.0+](https://dev.epicgames.com/documentation/en-us/unreal-engine/setting-up-visual-studio-development-environment-for-cplusplus-projects-in-unreal-engine) | clang 20.1.8 with the v26 toolchain |
+| **Disk** | Not stated | Not stated | Not stated |
+
+Epic marks Xcode 26.4 as incompatible. Check [Apple's Xcode compatibility table](https://developer.apple.com/support/xcode/) before upgrading macOS, because Epic's recommended Xcode may not support a newer system. Epic's [release notes](https://dev.epicgames.com/documentation/unreal-engine/unreal-engine-5-9-release-notes?lang=en-US) list some lower minimums than the platform pages used here.
+
+### Targets for this tool
+
+The target is **1920x1080 at 60 fps** on the projector. Recording is optional and runs at **30 fps**. The scene has no Lumen, Nanite or ray tracing. Video decoding, frame copies and the CPU-based `libx264` encoder are the likely limits.
+
+These are project estimates. There are no benchmarks yet.
+
+| | macOS | Windows after a port | Linux after a port |
+|---|---|---|---|
+| **Playback floor** | M1 Pro, 16 GB | 6-core CPU, 16 GB, 6 GB GPU | 6-core CPU, 16 GB, 6 GB GPU |
+| **Playback and recording** | M2 Pro, M3 Pro or better, 32 GB | 8-core CPU, 32 GB, RTX 3060 12 GB, RTX 4060 or RX 7600 | 8-core CPU, 32 GB, RTX 3060 12 GB or RTX 4060 |
+| **Free SSD space** | 150 GB | 150 GB | 150 GB |
+
+The Windows and Linux floors are below Epic's editor recommendations. Porting means replacing the AVFoundation camera code and the launcher on both systems, and the FFmpeg process code on Windows.
+
+To test a machine, run at 1920x1080 on a 60 Hz display for 10 minutes per stage: building only, with 1080p video, with recording, then with the camera. Discard the first run. Look for a 95th percentile frame time of 16.7 ms or less, a recorded frame count within 1% of duration x 30, and no steady memory growth.
 
 ## Research
 
-### First experiment
+- [Projection mapping review](docs/research/projection/memo.md)
+- [Webcam tracking review](docs/research/webcam/memo.md)
+- [Agent skills and integrations](docs/research/skills/memo.md)
 
-Start with a single bright circle on a dark background. A visitor moves it with one hand to touch a projected target. This tests the full interaction without requiring a finished game.
-
-1. **Test the projection with a mouse.** Place the projector square to a flat wall. Display a grid, mark its corners and make sure the circle can reach all four. See the [projection review](docs/research/projection/memo.md) before choosing a warping tool.
-2. **Replace the mouse with a wrist point.** Run [hand tracking](https://developers.google.com/edge/mediapipe/solutions/vision/hand_landmarker) locally. Send coordinates and a tracking flag over [OSC](https://dev.epicgames.com/documentation/en-us/unreal-engine/osc-plugin-overview-for-unreal-engine) to Unreal on loopback. Keep camera frames in memory. Mirror the horizontal axis once if movement feels reversed. See the [webcam review](docs/research/webcam/memo.md).
-3. **Test failure in front of the projector.** Cover the lens of the webcam. The target should stop scoring while tracking is lost. Uncover it, check recovery and confirm the operator can switch back to mouse input.
-4. **Keep authoring tools out of the live demo.** Review [agent skills and integrations](docs/research/skills/memo.md) before connecting an agent to the editor. Test any write access on disposable content.
-
-Record the editor version, projector resolution, lighting, camera placement, response delay and restart behavior. A successful local build alone cannot establish how the demo feels in the room.
+Audience motion games remain a future experiment.
 
 ## Start here
 
@@ -73,6 +169,10 @@ These states are not interchangeable.
 
 
 ## Verification
+
+`./Launch.command -StarSmoke` runs the app through both views, writes
+screenshots and a result to `Saved/StarSmoke`, and saves two recordings to
+`Saved/Movies`. It never turns on a camera.
 
 `bash scripts/verify.sh` validates the starter contract, manifests, profile
 definitions, Bun tests, shell syntax, and pinned GitHub Action references.
