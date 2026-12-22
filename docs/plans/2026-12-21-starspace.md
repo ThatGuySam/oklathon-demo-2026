@@ -58,3 +58,13 @@ The Mac now builds the native demo. On the working tree based on `6ea4566`, the 
 - **⚡️ Oklathon Demo** (Codex, `01a29b60-e32d-74f0-9819-d17d54a02cee`) contains the reference photos and Sam's decision to use Unreal throughout. Sam assigned the building to Astra and implementation to Opus. One Opus agent integrated and tested the modules.
 
 Next, project the grid on one flat wall, mark the four target corners in the selected camera and compare automatic alignment with the manual fit. Verify the saved mapping after a restart before using it live.
+
+## Projection renders, started 2026-12-21
+
+Goal from Sam: a working render of the 3D building with the visual projected onto it, plus the visual to map onto the building, both as video files. All new work goes on Tiki's 2 TB drive.
+
+- Tiki has no Unreal, so `show/` draws the wall video with OpenGL and lights a Blender model with it. See the [show guide](../../show/README.md).
+- Building size was re-solved from a public photo. Unreal's `StarBuilding.cpp` has not been changed to match.
+- Working files are in `Saved/Show` in the checkout at `/run/media/tiki/Obsidian/Code/oklathon-demo-2026`. `visual/` holds the wall frames and `render/` the 3D frames. The 3D pass resumes by skipping frames already there.
+
+Next: finish the 960-frame 3D pass, run `show/deliver.sh Saved/Show`, then watch all four files.

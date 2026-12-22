@@ -123,6 +123,10 @@ To test a machine, run at 1920x1080 on a 60 Hz display for 10 minutes per stage:
 
 Audience motion games remain a future experiment.
 
+## Finished show videos
+
+[`show/`](show/README.md) makes the ocean show for the wall and a 3D preview of it on the building. It runs on Linux and does not need Unreal.
+
 ## Start here
 
 1. Read `PROJECT.md`.
