@@ -23,7 +23,7 @@ Launch into the venue view, move the viewpoint, change the media, load a transpa
 
 ## Architecture contract
 
-The StarSpace editor target runs as a game using the engine Entry map. Runtime geometry and materials avoid an asset import step. A shared render target feeds a procedural mesh or a flat output. Generated state and MP4 recordings live in Saved. Back up important exports separately before clearing local data. No remote service runs.
+The StarSpace editor target runs as a game using the engine Entry map. Runtime geometry avoids an asset import step. The two materials are saved assets, because a packaged app cannot compile a material graph. `scripts/unreal/make-materials.sh` rebuilds them. A shared render target feeds a procedural mesh or a flat output. Generated state and MP4 recordings live in Saved. Back up important exports separately before clearing local data. No remote service runs.
 
 ## Source-of-truth map
 
@@ -42,6 +42,10 @@ Read README.md for onboarding, AGENTS.md for contribution rules and docs/researc
 | `./Launch.command --build` | Compile StarSpaceEditor locally | Successful build |
 | `./Launch.command -StarSmoke` | Run the viewport test and write captures locally | Passed message, then inspect Saved/StarSmoke and Saved/Movies |
 | `./Launch.command` | Build and run the studio locally | The venue appears |
+| `scripts/unreal/make-materials.sh` | Rebuild `Content/Materials` locally | Two saved materials |
+| `scripts/package-mac.sh` | Build the standalone Mac app locally | Zip and `SHA256SUMS` in `Saved/Release` |
+| `open -n -W -a PATH/StarSpace.app --args -StarSmoke` | Run the viewport test on a packaged app | `PASS` in the newest `result.txt` under `~/Library/Application Support/Epic/StarSpace/Saved/StarSmoke` |
+| `gh release create vVERSION FILES` | **Publish** files for anyone to download | The release page lists them with matching checksums |
 
 ## Local runtime
 
@@ -49,7 +53,9 @@ Run `./Launch.command` from this checkout. StarSpace opens no port. The engine's
 
 ## Environments and publication
 
-The private GitHub main branch runs Guardrails on push. There is no deployment target. Commit and push only with explicit authority.
+The GitHub repository has been public since 2026-12-21, so commits and release files are visible to everyone. Main runs Guardrails on push. There is no deployment target. Commit, push and release only with explicit authority.
+
+To release, set `ProjectVersion` in `Config/DefaultGame.ini`, run `scripts/package-mac.sh`, run the smoke test on the packaged app once as is and once with `-sm5` for M1 Macs, then push and create the release from that commit. The app has an ad-hoc signature and is not notarized. Do not add the engine's `DesktopPlatform` module or anything else from its Developer or Editor folders to the runtime module, because Epic's license keeps those out of public downloads.
 
 ## Sensitive-data boundary
 

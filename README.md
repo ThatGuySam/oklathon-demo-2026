@@ -5,9 +5,30 @@
 - `Why it matters:` The operator needs a clean projector output and a manual fallback at the venue.
 - `Go deeper:` [Project contract](PROJECT.md).
 
-StarSpace is a native Unreal Engine 5.9 app. It runs on **macOS only** today. The building is estimated from photos, and nothing has been measured with a projector or at the venue yet.
+StarSpace is an Unreal Engine 5.9 app. It runs on **macOS only** today. The building is estimated from photos, and nothing has been measured with a projector or at the venue yet.
 
-## Launch
+## Download
+
+[Releases](https://github.com/ThatGuySam/oklathon-demo-2026/releases) have a ready-to-run app for **Apple silicon Macs on macOS 14 or later**. It does not need Unreal Engine or Xcode.
+
+1. Install FFmpeg with `brew install ffmpeg`. Video and recording do not work without it.
+2. Download and unzip the macOS file, then move `StarSpace.app` to Applications.
+3. Open it. macOS blocks it the first time because the app is not notarized by Apple. Go to **System Settings → Privacy & Security** and choose **Open Anyway**.
+4. Press **V** to choose a video.
+
+The downloaded app keeps recordings in `~/Library/Application Support/Epic/StarSpace/Saved/Movies` and corners in `Saved/StarSpace` beside it. A copy run from source uses `Saved` in this repository instead, so the two do not share corners.
+
+| Platform | Status |
+|---|---|
+| macOS, Apple silicon | Available |
+| macOS, Intel | Not built. The app looks for FFmpeg in the Apple silicon Homebrew folder |
+| Windows | Not built. Needs a Windows PC with Unreal Engine, and a port of the camera, file dialog and FFmpeg code |
+| Linux | Not built. Needs Unreal Engine for Linux, and the same port |
+| iOS | Not built. Needs Epic's iOS component, a new video player because iOS cannot run FFmpeg, and touch controls |
+
+StarSpace uses Unreal® Engine. Unreal® is a trademark or registered trademark of Epic Games, Inc. in the United States of America and elsewhere.
+
+## Launch from source
 
 1. Install [Epic Games Launcher](https://www.unrealengine.com/download), sign in and install **Unreal Engine 5.9** from **Unreal Engine → Library**. Wait for the installation to finish.
 2. Install Xcode and check the shader compiler with `xcrun metal --version`. If the Metal toolchain is missing, run `xcodebuild -downloadComponent MetalToolchain`.

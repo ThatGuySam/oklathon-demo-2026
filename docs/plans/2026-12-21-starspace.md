@@ -82,3 +82,39 @@ All 960 frames of the 3D pass are rendered and the four videos are in `Saved/Sho
 Not tested: a real projector, brightness, the corner pin on the wall, and the wall videos inside the Unreal app.
 
 Next: measure the front wall, compare the windows with the alignment picture, then try the corner-pin file on site.
+
+## Standalone downloads, 2026-12-22
+
+Goal from Sam: put built apps for macOS, Windows and Linux on GitHub releases, and iOS if possible.
+
+A packaged app differs from `UnrealEditor -game` in ways that needed changes:
+
+- Material graphs can only be compiled in the editor. The two materials are now assets made by `scripts/unreal/make_materials.py`.
+- `DesktopPlatform` has no Shipping build, and Epic's license keeps Developer modules out of public downloads. `StarFileDialog.mm` opens the Mac file panel directly. The old "All files" choice is gone.
+- Shipping apps are sandboxed by default, which blocks FFmpeg. The project sets empty entitlements.
+- The app needs its own camera permission text, in `Packaging/Mac/Info.Template.plist`.
+- The app must ship both SM5 and SM6 shaders. SM6 needs an M2 and macOS 15, so an SM6-only build quits at launch on an M1. Test the older path on a newer Mac with `-sm5`. `-metalsm5` is silently ignored.
+- Running the editor tools added an Android file server block with a token to `DefaultEngine.ini`. That plugin is now off.
+
+| Platform | State | What it needs |
+|---|---|---|
+| macOS, Apple silicon | Packaged with `scripts/package-mac.sh` | A Developer ID certificate to remove the first-launch warning |
+| iOS | Blocked | Epic's iOS component, a player that does not use FFmpeg, touch controls |
+| Linux | Blocked | Unreal for Linux on Tiki, which needs an Epic sign-in, and a port of the camera, file dialog and FFmpeg code |
+| Windows | Blocked | A Windows PC with Unreal and Visual Studio, and the same port. Epic does not support building for Windows from a Mac |
+
+### Proof for macOS 0.1.0
+
+Run on an unzipped copy of the release file, outside this checkout, on an M2 Max with macOS 27.2. The file is `StarSpace-0.1.0-macos-arm64.zip`, SHA-256 `63acc816138b4e400b42a5b6cb3e13903432688a0d9a740311b34721bb4b8537`. Rows marked *earlier build* were run on a build of the same day that differs only in shader formats and the app's display name.
+
+| Check | Result |
+|---|---|
+| Smoke test, default SM6 path | PASS, and both recordings decode |
+| Smoke test with `-sm5`, the path an M1 uses | PASS. An SM6-only build given the same flag quits after 2 seconds, so the flag does switch paths |
+| Smoke test at 1920x1080 and 1280x720, *earlier build* | PASS. The two 1080p recordings decode at 125 and 126 frames |
+| 1080p screenshots against the editor run of 2026-12-21, *earlier build* | 40 to 55 dB PSNR, and two are identical. Labels and textures looked at by eye |
+| Show video from `-StarVideo`, *earlier build* | Plays |
+| Open video panel, *earlier build* | Greys out other files. A video chosen from Downloads plays |
+| Signature, entitlements, local paths | Valid ad-hoc signature, no entitlements, no local paths in the program |
+
+Not tested: another Mac, a real M1, macOS 14 to 26, the first-launch warning, the camera in the packaged app, a real projector, and a long run.
