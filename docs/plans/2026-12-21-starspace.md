@@ -101,7 +101,7 @@ A packaged app differs from `UnrealEditor -game` in ways that needed changes:
 | macOS, Apple silicon | Packaged with `scripts/package-mac.sh` | A Developer ID certificate to remove the first-launch warning |
 | iPad | Links, but is not an app yet | Its own video player and file picker, touch controls and a real iPad |
 | Linux | Built once and passed its smoke test on one PC. Not published | A new build from this repository, and the rest of its tests |
-| Windows | Not built. The FFmpeg and camera code is written | A Windows PC with Unreal and Visual Studio, a file dialog and a package script. Epic does not support building for Windows from a Mac |
+| Windows | Not built. All code, the settings and the package script are written | A Windows PC with Unreal and Visual Studio 2026. Epic does not support building for Windows from a Mac |
 
 The rows for iPad, Linux and Windows show 2026-12-23. [Linux and iPad code](#linux-and-ipad-code-started-2026-12-23) has the details.
 
@@ -384,4 +384,25 @@ Two reviewers read the five commits from `29538b5` to `b653258`. Each finding wa
 
 Not tested: a real camera, the changed `StarCameraFFmpeg.cpp` on Windows or Linux, and `package-linux.sh` on Linux since the change. Its library check has never read the `.so` files of the real package. If it stops there, look at the libraries it names first.
 
-Two small things stay. If **N** is pressed several times while macOS asks for permission, it counts once. The 900 runs leave that question out. `scripts/package-mac.sh` still checks only one of its two recordings for H.264.
+One small thing stays. If **N** is pressed several times while macOS asks for permission, it counts once. The 900 runs leave that question out.
+
+### Windows app files, 2026-12-23
+
+The file picker, the settings, an icon and `scripts/package-windows.ps1` are in the repository. **Nothing here has run on Windows, and the Windows app has never been built.** Expect fixes on the first real build.
+
+- Use Visual Studio 2026 with the v14.50 C++ tools. Visual Studio 2022 is too old for the package: Unreal's starter wants Microsoft's C++ files at 14.50.35719 or newer.
+- The package script first lists everything the PC still needs, and stops. The Native workflow starts it on GitHub's Windows machine, which has no Unreal, to see that it gets that far.
+- The native tests turn on every connected webcam for some seconds. They save no picture.
+- The Mac and Windows package scripts now check both test recordings for H.264, as the Linux one does.
+
+| Check on this Mac, 2026-12-23 | Result |
+|---|---|
+| The C++ files that Windows builds, read with Unreal's real headers and llvm-mingw's Windows headers | No errors. This checks syntax and types only, not with Microsoft's compiler |
+| `package-windows.ps1` with VS Code's PowerShell grammar | No problems. There is no PowerShell on this Mac |
+| `native.yml` with `actionlint` and `zizmor` | Pass |
+| The new recording check of `package-mac.sh`, alone, on five made-up folders | Only the one with two H.264 files passes |
+| Editor build with the new settings, then the smoke test, `-RenderOffScreen` at 1600x900, 1080p60 `.mts` clip | PASS. 113 pictures, two loops, every step is 2, none repeats. Screenshots looked at by eye |
+
+Not tested: everything on Windows, and `package-mac.sh` as a whole since the change.
+
+Next: push, wait for the Native workflow to pass on Windows, then build on a Windows PC.

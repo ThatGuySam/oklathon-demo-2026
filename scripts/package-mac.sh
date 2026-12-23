@@ -79,9 +79,14 @@ report=$(find "$saved/StarSmoke" -name result.txt -newer "$started" -print -quit
 [ -n "$report" ] || die "the smoke test ended without a report"
 [ "$(sed -n 1p "$report")" = PASS ] || die "the smoke test failed: $report"
 # Without H.264 the app still records and passes, but some browsers cannot play those files.
-recording=$(find "$saved/Movies" -name '*.mp4' -newer "$started" -print -quit)
-codec=$("$helpers/ffprobe" -v error -show_entries stream=codec_name -of csv=p=0 "$recording")
-[ "$codec" = h264 ] || die "the app recorded $codec instead of h264: $recording"
+# The app chooses again for every recording, so look at each one.
+recordings=0
+while IFS= read -r recording; do
+  codec=$("$helpers/ffprobe" -v error -show_entries stream=codec_name -of csv=p=0 "$recording") || die "cannot read $recording"
+  [ "$codec" = h264 ] || die "the app recorded $codec instead of h264: $recording"
+  recordings=$((recordings + 1))
+done < <(find "$saved/Movies" -name '*.mp4' -newer "$started")
+[ $recordings -gt 0 ] || die "the smoke test left no recording"
 echo "Smoke test passed: $report"
 
 # Without --norsrc the zip gets "._" files, which break the signature for people who use unzip.

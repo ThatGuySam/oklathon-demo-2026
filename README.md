@@ -31,7 +31,7 @@ The downloaded app keeps recordings in `~/Library/Application Support/Epic/StarS
 |---|---|
 | macOS, Apple silicon | Available |
 | macOS, Intel | Not built. The FFmpeg inside the app is for Apple silicon only |
-| Windows | Not built. The code that runs FFmpeg and uses a camera is written. Still needs a Windows PC with Unreal Engine, and a file dialog |
+| Windows | Not built yet. All code, the settings and the package script are written. Still needs a Windows PC with Unreal Engine |
 | Linux, x86_64 | Not published yet. Built and passed its smoke test on one PC with Arch Linux and an NVIDIA GTX 1070. Its other tests still wait. With an AMD or Intel card it will record MPEG-4, not H.264 |
 | iPad | Not ready. The code links, unsigned, but cannot play, record or open files yet, and it has never run on an iPad. It needs its own video player, because iOS cannot run FFmpeg, touch controls and tests on a real iPad |
 
@@ -55,7 +55,7 @@ This software uses libraries from the [FFmpeg](https://ffmpeg.org) project under
 
 The first launch loads the new engine and compiles shaders, so it takes several minutes. Quit with **Command-Q**. Set `UE_ROOT` if the engine is not in `/Users/Shared/Epic Games/UE_5.9`. If something goes wrong, check `Saved/Logs/StarSpace.log`.
 
-`Launch.command` works on a Mac only. On Linux, build the whole app with `scripts/package-linux.sh`. [PROJECT.md](PROJECT.md) says what it needs.
+`Launch.command` works on a Mac only. On Linux, build the whole app with `scripts/package-linux.sh`. On Windows, use `scripts\package-windows.ps1`. [PROJECT.md](PROJECT.md) says what it needs.
 
 ## Controls
 
@@ -120,7 +120,7 @@ Press **R** in the preview or projector view. The controls disappear, and captur
 
 Checked 2026-12-21 against Epic's Unreal Engine 5.9 pages. "Not stated" means those pages give no figure.
 
-| | macOS (supported now) | Windows (needs porting) | Linux (not published yet) |
+| | macOS (supported now) | Windows (not built yet) | Linux (not published yet) |
 |---|---|---|---|
 | **OS** | [Sonoma 14.5 minimum, latest Sequoia recommended](https://dev.epicgames.com/documentation/en-us/unreal-engine/macos-development-requirements-for-unreal-engine) | [Windows 10 22H2 minimum, Windows 11 recommended](https://dev.epicgames.com/documentation/en-us/unreal-engine/hardware-and-software-specifications-for-unreal-engine) | [Ubuntu 22.04 or Rocky 8 to develop](https://dev.epicgames.com/documentation/en-us/unreal-engine/linux-development-requirements-for-unreal-engine) |
 | **CPU** | M1 or M2 minimum depending on rendering features, M3 recommended | Quad-core Intel or AMD, 2.5 GHz or faster | Quad-core Intel or AMD, 2.5 GHz or faster |
@@ -128,7 +128,7 @@ Checked 2026-12-21 against Epic's Unreal Engine 5.9 pages. "Not stated" means th
 | **GPU** | Metal 1.2 compatible | DirectX 12 card with current drivers | GeForce 2080 recommended |
 | **Video memory** | Shared with system memory | 8 GB or more recommended | 8 GB or more recommended |
 | **Driver** | Included in macOS | Latest stable vendor driver | NVIDIA 570+, or AMD RADV 24.2.8+ |
-| **Compiler** | Xcode 26.0 minimum, 26.1.1 recommended | [Visual Studio 2022 17.14+ or 2026 18.0+](https://dev.epicgames.com/documentation/en-us/unreal-engine/setting-up-visual-studio-development-environment-for-cplusplus-projects-in-unreal-engine) | clang 20.1.8 with the v26 toolchain |
+| **Compiler** | Xcode 26.0 minimum, 26.1.1 recommended | [Visual Studio 2026 18.0+ with the v14.50 C++ tools](https://dev.epicgames.com/documentation/en-us/unreal-engine/setting-up-visual-studio-development-environment-for-cplusplus-projects-in-unreal-engine) | clang 20.1.8 with the v26 toolchain |
 | **Disk** | Not stated | Not stated | Not stated |
 
 Epic marks Xcode 26.4 as incompatible. Check [Apple's Xcode compatibility table](https://developer.apple.com/support/xcode/) before upgrading macOS, because Epic's recommended Xcode may not support a newer system. Epic's [release notes](https://dev.epicgames.com/documentation/unreal-engine/unreal-engine-5-9-release-notes?lang=en-US) list some lower minimums than the platform pages used here.
@@ -139,13 +139,13 @@ The target is **1920x1080 at 60 fps** on the projector. Recording is optional an
 
 These are project estimates. There are no benchmarks yet.
 
-| | macOS | Windows after a port | Linux |
+| | macOS | Windows | Linux |
 |---|---|---|---|
 | **Playback floor** | M1 Pro, 16 GB | 6-core CPU, 16 GB, 6 GB GPU | 6-core CPU, 16 GB, 6 GB GPU |
 | **Playback and recording** | M2 Pro, M3 Pro or better, 32 GB | 8-core CPU, 32 GB, RTX 3060 12 GB, RTX 4060 or RX 7600 | 8-core CPU, 32 GB, RTX 3060 12 GB or RTX 4060 |
 | **Free SSD space** | 150 GB | 150 GB | 150 GB |
 
-The Windows and Linux floors are below Epic's editor recommendations. Windows still needs a file dialog and a package script.
+The Windows and Linux floors are below Epic's editor recommendations. The Windows app has not been built yet.
 
 To test a machine, run at 1920x1080 on a 60 Hz display for 10 minutes per stage: building only, with 1080p video, with recording, then with the camera. Discard the first run. Look for a 95th percentile frame time of 16.7 ms or less, a recorded frame count within 1% of duration x 30, and no steady memory growth.
 

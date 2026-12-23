@@ -12,6 +12,7 @@ on:
       - .github/workflows/native.yml
       - scripts/ffmpeg/SHA256SUMS
       - scripts/ffmpeg/fetch.sh
+      - scripts/package-windows.ps1
       - Source/StarSpace/Desktop/*FFmpeg.cpp
       - Source/StarSpace/PosixOS/**
       - Source/StarSpace/StarCalibration.h
@@ -73,3 +74,13 @@ jobs:
       # Verbose, because the log is the only measurement of pipe speed on Windows.
       - name: Test
         run: ctest --test-dir Saved/native --build-config Release --no-tests=error --verbose
+
+      # There is no Unreal here, so the script must stop with its list of what is missing.
+      - name: Start the Windows package script
+        if: runner.os == 'Windows' && !cancelled()
+        run: |
+          for shell in powershell pwsh; do
+            if "$shell" -ExecutionPolicy RemoteSigned -File scripts/package-windows.ps1 >"$shell.txt" 2>&1; then exit 1; fi
+            cat "$shell.txt"
+            grep -q "Unreal Engine 5.9 in" "$shell.txt"
+          done
