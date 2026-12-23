@@ -74,9 +74,14 @@ ctest --test-dir "$stage/native" --output-on-failure
 started=$stage/started
 touch "$started"
 open -n -W -a "$app" --args -StarSmoke
-report=$(find "$HOME/Library/Application Support/Epic/StarSpace/Saved/StarSmoke" -name result.txt -newer "$started" -print -quit)
+saved="$HOME/Library/Application Support/Epic/StarSpace/Saved"
+report=$(find "$saved/StarSmoke" -name result.txt -newer "$started" -print -quit)
 [ -n "$report" ] || die "the smoke test ended without a report"
 [ "$(sed -n 1p "$report")" = PASS ] || die "the smoke test failed: $report"
+# Without H.264 the app still records and passes, but some browsers cannot play those files.
+recording=$(find "$saved/Movies" -name '*.mp4' -newer "$started" -print -quit)
+codec=$("$helpers/ffprobe" -v error -show_entries stream=codec_name -of csv=p=0 "$recording")
+[ "$codec" = h264 ] || die "the app recorded $codec instead of h264: $recording"
 echo "Smoke test passed: $report"
 
 # Without --norsrc the zip gets "._" files, which break the signature for people who use unzip.
