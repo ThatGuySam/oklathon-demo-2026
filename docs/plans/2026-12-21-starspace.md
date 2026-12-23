@@ -198,7 +198,7 @@ Two reviews, one of the running Mac code and one of the Windows code, found four
 - **5K recordings fell behind on a busy Mac.** The pipe to FFmpeg carried 41 pictures a second at 5120x2880, and a recording needs 30. The Mac now uses a pair of sockets with a 1 MB buffer. The review proposed a blocking pipe. That made the test with a talkative program hang, because the app and the program waited for each other.
 - **Large camcorder files paused at each loop**, because FFmpeg can need more than a second for its first picture. The next FFmpeg now starts early and waits. That costs one more FFmpeg while such a file plays, 270 to 560 MB with these clips.
 - **Tall windows were shrunk without need.** The limit is now 2304x4096 for them. Apple's encoder takes both sides up to 4096, but bigger pictures than these need an H.264 level that fewer players know.
-- **Two tests for cancelling passed when FFmpeg refused to record at all.** They now need a recording that runs.
+- **Two tests for cancelling passed when FFmpeg refused to record at all.** One now needs a recording that has started. A new check that records a 5K window covers the other.
 
 Measured on the M2 Max, old code against new. The load was four threads that copy 5K pictures, as a stand-in for a busy app.
 
@@ -218,7 +218,7 @@ Measured on the M2 Max, old code against new. The load was four threads that cop
 | Smoke test in a window | PASS |
 | Smoke test with `-RenderOffScreen` at 5120x2880 and at 2160x3840 | PASS. All four recordings are H.264 at the expected size, and no picture repeats |
 
-Not tested: 5K on a real screen, any other Mac, and the new limit for tall windows on Windows. The changed files have not been compiled for Windows or Linux here. The Native workflow does both.
+Not tested: 5K on a real screen, any other Mac, and the new limit for tall windows on Windows. The changed files compile on Linux, but their tests have not run there, and nothing was compiled for Windows. The Native workflow does both.
 
 ### Proof for macOS 0.1.1
 
