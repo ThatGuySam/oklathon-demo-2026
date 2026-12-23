@@ -99,9 +99,11 @@ A packaged app differs from `UnrealEditor -game` in ways that needed changes:
 | Platform | State | What it needs |
 |---|---|---|
 | macOS, Apple silicon | Packaged with `scripts/package-mac.sh` | A Developer ID certificate to remove the first-launch warning |
-| iOS | Blocked | Epic's iOS component, a player that does not use FFmpeg, touch controls |
-| Linux | Blocked | Unreal for Linux on Tiki, which needs an Epic sign-in, and a port of the camera and file dialog |
-| Windows | Blocked | A Windows PC with Unreal and Visual Studio, and the same port. Epic does not support building for Windows from a Mac |
+| iPad | Links, but is not an app yet | Its own video player and file picker, touch controls and a real iPad |
+| Linux | Built once and passed its smoke test on one PC. Not published | A new build from this repository, and the rest of its tests |
+| Windows | Not built. The FFmpeg and camera code is written | A Windows PC with Unreal and Visual Studio, a file dialog and a package script. Epic does not support building for Windows from a Mac |
+
+The rows for iPad, Linux and Windows show 2026-12-23. [Linux and iPad code](#linux-and-ipad-code-started-2026-12-23) has the details.
 
 ### Proof for macOS 0.1.0
 
@@ -273,7 +275,7 @@ Three drafts were made outside this repository: the Linux app, an iPad version t
 
 - `StarCamera.cpp` holds the preview, the messages and the calibration for every system. It gets its pictures from `StarCameraSource`.
 - On the Mac that is `Apple/StarCameraApple.mm`, which holds the old AVFoundation code. On Windows and Linux it is `Desktop/StarCameraFFmpeg.cpp`, which existed already.
-- Three things changed for Mac users. A camera that does not start is given up after 12 seconds, not 8, because Windows and Linux need that time. While the camera is off, **N** no longer names the next camera. It says "next camera" and waits for **C**, and pressing it more than once still moves one step.
+- On Windows and Linux, a camera that does not start is given up after 12 seconds, because FFmpeg needs that time. While the camera is off, **N** says "next camera" there and waits for **C**, and pressing it more than once still moves one step. At first the Mac got both changes too. [The review](#review-of-the-linux-and-ipad-code) took them back.
 - The draft started FFmpeg twice on the game thread when it found no camera, which would have stopped the picture for a moment on Windows and Linux. That check now runs on the camera's own thread.
 
 | Check on this Mac, 2026-12-23 | Result |
@@ -314,7 +316,7 @@ Not tested: the real Mac panel with a mouse and keys after this change.
 | Package script, with every check in it | Passes, in 16 minutes with most files already cached |
 | Smoke test of that package, without a window | PASS |
 
-That app lacks the later fixes for recording and looping, the changed camera check and the new line of the package script. **Build and test it again from this repository before a release.**
+That app lacks the later fixes for recording and looping, the changes to the camera code and the new checks in the package script. **Build and test it again from this repository before a release.**
 
 | Check on this Mac, 2026-12-23 | Result |
 |---|---|
@@ -353,3 +355,33 @@ The iPad program links from the same source. **It is not an app yet, and nothing
 Not tested: everything on an iPad, an iOS cook from this commit, signing, and a packaged Mac app with any of this code. By hand on a Mac, press **C** and **N**, then **V** once to choose and once to cancel, and see that the keys still work.
 
 Next for Linux: build the package again from this repository and finish its tests. Next for the iPad: a real iPad with iPadOS 27, an adapter and a projector, to see whether Unreal can show the picture on a second screen. If it cannot, the iPad work stops there.
+
+### Review of the Linux and iPad code
+
+Two reviewers read the five commits from `29538b5` to `b653258`. Each finding was checked again before anything changed. All of them were real, and none was serious. Three were about this plan and `PROJECT.md`, and are corrected there. The others:
+
+| Problem | Now |
+|---|---|
+| A Mac waited 12 seconds, not 8, for a camera that does not start. With one camera, every press of **N** began the wait again | 8 seconds on a Mac, and **N** does not change that |
+| Calibration timed a picture when the game took it. If the computer stopped for 0.7 seconds after a new pattern, a picture of the old one counted, and calibration failed | The camera code notes when each picture arrives, on every system |
+| While the camera was off, **N** no longer named the next camera on a Mac, and two presses moved one step | It names the camera and moves with every press, or says "No camera found" |
+| `package-linux.sh` passed its library check without `readelf`, and skipped Unreal's own `.so` files | It stops, and it reads those files too |
+| `package-linux.sh` checked one of the two recordings for H.264 | It checks both, and stops when one cannot be read or none exists |
+| `package-linux.sh` looked for `cmake` only after the Unreal build | It looks for `cmake` 3.28 or newer and the other tools first |
+
+| Check on this Mac, 2026-12-23 | Result |
+|---|---|
+| The camera code before the split and now, with the same made-up cameras and 900 runs of random keys and events | 886 runs give the same pictures and the same text, apart from one shorter wording of "No camera found". The other 14 are better now. The app remembers the last camera after "No camera found", drops that message once a camera is back, and does not stay on "Starting" when **N** finds every camera gone |
+| The same comparison with the code before this review | 864 of the 900 runs differed |
+| The camera code inside the editor build against made-up cameras, by a temporary test that is now removed | All 31 checks pass, with a stop of 0.7 seconds at every calibration pattern too |
+| Apple file alone, and a run with several threads, with the address, undefined behaviour and thread sanitizers | All 31 checks pass each time, and nothing is reported |
+| The camera code with the FFmpeg file and a stand-in FFmpeg, and the same sanitizers | All 11 checks pass. There, **N** starts the camera again and gives it its full time |
+| The check lines of `package-linux.sh` with ten made-up packages, and its first lines with twelve sets of tools | Only the good ones pass. `shellcheck` has no findings |
+| Smoke test, `-RenderOffScreen` at 1600x900, 1080p60 `.mts` clip | PASS. 114 pictures, two loops, steps of 1 to 3, none repeats. Screenshots looked at by eye |
+| The same with the 4K60 HEVC `.ts` clip | PASS. 113 pictures, two loops, every step is 2, none repeats |
+| iOS Shipping and Mac Shipping builds | Both link. The iPad program is unsigned |
+| Native tests | 31 process, video and recording checks and 26 calibration checks pass |
+
+Not tested: a real camera, the changed `StarCameraFFmpeg.cpp` on Windows or Linux, and `package-linux.sh` on Linux since the change. Its library check has never read the `.so` files of the real package. If it stops there, look at the libraries it names first.
+
+Two small things stay. If **N** is pressed several times while macOS asks for permission, it counts once. The 900 runs leave that question out. `scripts/package-mac.sh` still checks only one of its two recordings for H.264.
