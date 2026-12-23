@@ -14,7 +14,7 @@
 
 namespace StarCameraConfig
 {
-	constexpr double StartTimeoutSeconds = 12.0; // the FFmpeg version lists cameras and tries two modes
+	constexpr double StartTimeoutSeconds = PLATFORM_APPLE ? 8.0 : 12.0; // FFmpeg lists cameras and tries two modes
 	constexpr double FrameStallSeconds = 3.0;
 	constexpr double SettleSeconds = 0.6;
 	constexpr int32 FramesPerStep = 6;
@@ -75,9 +75,10 @@ struct FStarCameraImpl
 	{
 		Source->Open(Selected.Id, bNext || bNextWanted);
 		bNextWanted = false;
-		if (State == ECameraState::Running && Source->Poll() == State && Source->Device().Id == Selected.Id)
+		// There is no other camera, so this one goes on. FFmpeg starts it again instead, and Device() is empty at first.
+		if (Enabled() && Source->Poll() == State && !Selected.Id.empty() && Source->Device().Id == Selected.Id)
 		{
-			return; // there is no other camera
+			return;
 		}
 		Forget();
 		State = ECameraState::Starting; // Tick looks up the real state
