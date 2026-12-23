@@ -216,7 +216,19 @@ Measured on the M2 Max, old code against new. The load was four threads that cop
 | 14 sample files with numbered pictures, 5 loops each | No wrong picture |
 | App killed while two FFmpegs play one file | Both end within a second |
 | Smoke test in a window | PASS |
-| Smoke test with `-RenderOffScreen` at 5120x2880 and at 2160x3840 | PASS. All four recordings are H.264 at the expected size, and no picture repeats |
+| Smoke test with `-RenderOffScreen` at 5120x2880 and at 2160x3840 | PASS. All four recordings are H.264 at the expected size. They show the still built-in picture, so they say nothing about repeated pictures |
+
+The table before this one measures the recorder alone. To see the whole app, the smoke test now keeps a clip given with `-StarVideo` until both recordings are made. Each picture of the test clips holds its own number, so a recording shows which pictures arrived. The clips last three seconds, so every recording holds one or two loops.
+
+| Projector recording in the app, 2026-12-23, `-RenderOffScreen` | Pictures that repeat | Longest still |
+|---|---|---|
+| 2160x3840 window, 1080p60 `.mts` | 0 of 110 | None |
+| 3840x2160 window, 4K60 HEVC `.ts` | 2 of 106 | 0.03 seconds |
+| 5120x2880 window, 1080p60 `.mts` | 8 of 110 | 0.03 seconds |
+| 5120x2880 window, 4K60 HEVC `.ts` | 6 of 110 | 0.03 seconds |
+| The same, while Spotlight kept this Mac busy | 30 of 108 | 0.17 seconds |
+
+No recording pauses at a loop. **A 5K recording still repeats pictures, but the recorder is no longer the reason.** While it records a 5K window, the app itself draws only 18 to 30 pictures a second, against 42 to 72 at 3840x2160. The preview is the slower view. That was not looked into further.
 
 Not tested: 5K on a real screen, any other Mac, and the new limit for tall windows on Windows. The changed files compile on Linux, but their tests have not run there, and nothing was compiled for Windows. The Native workflow does both.
 

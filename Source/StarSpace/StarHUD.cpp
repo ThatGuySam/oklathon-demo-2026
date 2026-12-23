@@ -1184,9 +1184,15 @@ void AStarHUD::SmokeAction(FName ActionName)
 {
 	const FString Action = ActionName.ToString();
 	UE_LOG(LogStarHUD, Display, TEXT("Smoke action: %s"), *Action);
+	// A clip from -StarVideo stays on until both recordings are made, so that they show motion.
+	FString Clip;
+	const bool bClip = SmokeVideo.IsEmpty() && FParse::Value(FCommandLine::Get(), TEXT("-StarVideo="), Clip, false);
 	if (Action == TEXT("ResetDemo"))
 	{
-		StarMedia->ResetDemo();
+		if (!bClip)
+		{
+			StarMedia->ResetDemo();
+		}
 		LogoCenter = FVector2D(0.5, 0.5);
 		LogoWidth = 0.25;
 		ApplyLogo();
@@ -1233,6 +1239,8 @@ void AStarHUD::SmokeAction(FName ActionName)
 	else if (Action == TEXT("CheckRecording"))
 	{
 		StarSmoke::Check(StarRecorder->Recording(), TEXT("Recorder is recording. ") + StarRecorder->Status());
+		const FString Status = StarMedia->Status();
+		StarSmoke::Check(!bClip || Status == FPaths::GetCleanFilename(Clip) + TEXT(" - playing"), TEXT("The clip is playing. ") + Status);
 	}
 	else if (Action == TEXT("RecordStop"))
 	{

@@ -112,7 +112,7 @@ If calibration fails, the previous corners stay in place. Camera frames stay in 
 
 ## Record
 
-Press **R** in the preview or projector view. The controls disappear, and capture begins about two seconds after you press **R**. Press **R** again to stop. If you stop before capture begins, nothing is saved. Files are silent H.264 MP4 at 30 fps and the size of the window, saved in `Saved/Movies`. Windows larger than 4096x2304, or 2304x4096 when they are taller than wide, are scaled down to fit. If H.264 does not work, the file is MPEG-4 instead and the app says "in a basic format". Some browsers cannot play those. Resizing the window ends the recording. `Saved` is not in Git, so copy out anything you want to keep.
+Press **R** in the preview or projector view. The controls disappear, and capture begins about two seconds after you press **R**. Press **R** again to stop. If you stop before capture begins, nothing is saved. Files are silent H.264 MP4 at 30 fps and the size of the window, saved in `Saved/Movies`. Windows larger than 4096x2304, or 2304x4096 when they are taller than wide, are scaled down to fit. The app draws more slowly while it records a window larger than 4K, so such a recording can repeat pictures. If H.264 does not work, the file is MPEG-4 instead and the app says "in a basic format". Some browsers cannot play those. Resizing the window ends the recording. `Saved` is not in Git, so copy out anything you want to keep.
 
 ## System requirements
 
@@ -209,6 +209,7 @@ These states are not interchangeable.
 `./Launch.command -StarSmoke` runs the app through every view, writes ten
 screenshots and a result to `Saved/StarSmoke`, saves two recordings to
 `Saved/Movies`, cancels one and plays one back. It fails if the report does not say `PASS`.
+Add `-StarVideo=/path/to/clip.mp4` to record a clip instead of the built-in picture.
 It cannot judge how the screen looks, so open the screenshots too. It never
 turns on a camera or changes your saved corners.
 
