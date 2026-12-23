@@ -56,6 +56,12 @@ onFrame((message) => {
   follow(message);
 });
 
+/** A busy computer can need longer for a jump than the show moves in that time. Without these it would jump for ever. */
+let jumpStarted = -Infinity;
+let jumpTook = 0;
+picture.video.addEventListener("seeking", () => { jumpStarted = performance.now(); });
+picture.video.addEventListener("seeked", () => { jumpTook = Math.min(3, (performance.now() - jumpStarted) / 1000); });
+
 /** Keeps this window's video in step with the control window. Small gaps are closed by speed, so nobody sees a jump. */
 function follow(message: FrameMessage): void {
   const { video } = picture;
@@ -68,7 +74,10 @@ function follow(message: FrameMessage): void {
     return;
   }
   if (Math.abs(gap) > 0.35) {
-    if (!video.seeking) video.currentTime = message.time;
+    if (!video.seeking && performance.now() - jumpStarted > 2000 + jumpTook * 1000) {
+      // Land where the show will be once the jump is done.
+      video.currentTime = (message.time + jumpTook) % video.duration;
+    }
     video.playbackRate = 1;
   } else {
     video.playbackRate = Math.abs(gap) < 0.02 ? 1 : 1 + Math.max(-0.08, Math.min(0.08, gap * 0.6));
@@ -97,7 +106,7 @@ function frame(now: number): void {
   const east = mine.wall === "east";
   const drawn = picture.draw(
     store.current,
-    { people: latest?.people ?? [], play: latest?.play ?? null, timeMs: now },
+    { people: latest?.people ?? [], play: latest?.play ?? null, timeMs: now, flash: latest?.flash ?? null },
     east,
   );
   if (drawn) warp.upload(east ? picture.east : picture.front);

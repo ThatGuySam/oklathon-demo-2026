@@ -79,7 +79,7 @@ The app has the same commands after `--cli`:
 starspace-studio --cli displays
 ```
 
-This starts Electron, so it needs a desktop session. On Windows the terminal may not wait for it to finish. Use the Bun script there when you can.
+This starts Electron, so on Linux it needs a desktop session, or `--ozone-platform=headless` before `--cli`. On Windows the terminal may not wait for it to finish. Use the Bun script there when you can.
 
 ## Test the app
 
@@ -87,4 +87,6 @@ This starts Electron, so it needs a desktop session. On Windows the terminal may
 starspace-studio --self-test OUTPUT_FOLDER
 ```
 
-This opens the control window and the outputs, saves a picture of each and writes `result.json`. It uses its own settings, so it does not change yours. The exit code is 0 when everything passed and 1 when something failed. On Linux it needs a display, or a virtual one such as `xvfb-run`.
+This opens the control window and the outputs, saves a picture of each and writes `result.json`. It edits, breaks and deletes its own settings file, plays the show video, and runs the body tracker on a made-up camera picture. It uses its own settings, so it does not change yours. The exit code is 0 when everything passed and 1 when something failed.
+
+On a Linux machine with no display, add `--ozone-platform=headless "--screen-info={1920x1080}{1920,0 1920x1080}"`. That makes up two displays. Without the second option the made-up display has a single pixel.

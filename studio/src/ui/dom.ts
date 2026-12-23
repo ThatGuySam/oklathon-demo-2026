@@ -106,8 +106,8 @@ export function button(label: string, onClick: () => void, extra: { class?: stri
   return h("button", { type: "button", class: extra.class ?? "", ...(extra.key ? { key: extra.key } : {}), on: { click: onClick } }, label);
 }
 
-/** "20:52" becomes "8:52 pm". */
+/** "20:52" becomes "8:52 pm", with a space that never breaks across lines. */
 export function clock(time: string): string {
   const [hour = 0, minute = 0] = time.split(":").map(Number);
-  return `${hour % 12 || 12}:${String(minute).padStart(2, "0")} ${hour < 12 ? "am" : "pm"}`;
+  return `${hour % 12 || 12}:${String(minute).padStart(2, "0")}\u00a0${hour < 12 ? "am" : "pm"}`;
 }

@@ -40,7 +40,10 @@ export function placeOnWall(
   const xs = placed.filter((joint) => joint.score >= LOW_SCORE).map((joint) => joint.x);
   const left = Math.min(centre, ...xs), right = Math.max(centre, ...xs);
   const shift = Math.max(0, EDGE - left) - Math.max(0, right - (1 - EDGE));
-  return placed.map((joint) => ({ ...joint, x: inside(joint.x + shift), y: inside(joint.y) }));
+  // When the feet are hidden the floor is a guess. A deep crouch is the lowest the cartoon may go.
+  const hips = FLOOR - (person.floor - person.hip.y) * scale;
+  const lift = Math.max(0, hips - (FLOOR - 0.22 * figure));
+  return placed.map((joint) => ({ ...joint, x: inside(joint.x + shift), y: inside(joint.y - lift) }));
 }
 
 function wallColumn(x: number, setup: TrackingSetup, flip: 1 | -1): number {

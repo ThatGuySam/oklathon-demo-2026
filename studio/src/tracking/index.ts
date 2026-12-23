@@ -127,7 +127,7 @@ export function createTracker(options: TrackerOptions): Tracker {
         const mode = setup.mode === "wall" ? "IMAGE" : "VIDEO";
         const found = await active.detect(frame, now - started, mode, Math.max(1, setup.maxPeople) + EXTRA_PEOPLE);
         if (current !== run) return;
-        const seen = people.step(found.poses.map((pose) => uncrop(pose, region)), now, setup, aspect);
+        const seen = people.step(found.poses.map((pose) => uncrop(pose, region)), now, setup, aspect, region);
         options.onPeople(seen);
 
         frames++;

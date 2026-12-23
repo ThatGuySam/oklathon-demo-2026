@@ -1,15 +1,33 @@
-import type { Conditions, Wall } from "../shared/types";
+import type { Conditions, ProjectorSpec, Wall } from "../shared/types";
 import { wallLux } from "./ambient";
-import { pictureLight, type Projector } from "./projector";
+import { FALLBACK_CONTRAST, pictureLight, type Projector } from "./projector";
+import { defaultSite } from "./site";
 import { minutesToTime } from "./time";
 
 export type Rating = "washed out" | "poor" | "usable" | "good" | "excellent";
 
-/** Lowest contrast for each rating. Not checked against a standard yet. See docs/research/lighting/memo.md. */
+/**
+ * The four levels of ANSI/INFOCOMM 3M-2011, "Projected Image System Contrast Ratio", read as restated by Draper and
+ * AV Interactive. Its successor, ANSI/AVIXA V201.01:2021, keeps four levels, but its ratios are behind a paywall and
+ * were not read. Both were written mostly for rooms and screens. No contrast standard for buildings was found.
+ */
+export const CONTRAST_LEVELS = {
+  /** People can make out pictures and text. */
+  passiveViewing: 7,
+  /** People can read detail. */
+  basicDecisions: 15,
+  /** People can see the finest detail. */
+  analyticalDecisions: 50,
+  /** Home cinema and screening rooms. */
+  fullMotionVideo: 80,
+} as const;
+
+/** Lowest contrast for each rating. The names are ours. The numbers are the standard's levels, except the one for "poor". */
 export const RATING_FLOORS: [Rating, number][] = [
-  ["excellent", 50],
-  ["good", 15],
-  ["usable", 7],
+  ["excellent", CONTRAST_LEVELS.analyticalDecisions],
+  ["good", CONTRAST_LEVELS.basicDecisions],
+  ["usable", CONTRAST_LEVELS.passiveViewing],
+  // Not from a standard. AV Interactive reports that most ordinary front projection measured 2:1 to 10:1.
   ["poor", 2],
 ];
 
@@ -44,8 +62,34 @@ const SENTENCES: Record<Rating, string> = {
   poor: "People will see the picture, but it will look faint and grey.",
   usable: "The picture is clear enough for bold shapes and big text. Dark scenes will look grey.",
   good: "The picture will look good.",
-  excellent: "The picture will look bright, with deep blacks.",
+  excellent: "The picture will look strong, with fine detail and deep blacks.",
 };
+const CINEMA = "The picture will have the contrast of a home cinema.";
+
+/**
+ * The biggest full image one projector can make on this wall and still reach a rating, in metres. It is never bigger
+ * than the wall picture, so on a dark wall `lux` can be more than the rating needs. Null when stray light and
+ * the projector's own black level rule the rating out at any size.
+ */
+export function largestPicture(
+  conditions: Conditions,
+  wall: Wall,
+  spec: ProjectorSpec,
+  lightLoss: number,
+  rating: Rating,
+): { width: number; height: number; lux: number } | null {
+  const floor = RATING_FLOORS.find(([name]) => name === rating)?.[1] ?? 1;
+  const ambient = wallLux(conditions, wall).total;
+  // Solves (lux + ambient) / (lux / own + ambient) = floor for lux.
+  const own = spec.contrast ?? FALLBACK_CONTRAST;
+  if (own <= floor) return null;
+  const needed = (ambient * (floor - 1)) / (1 - floor / own);
+  const aspect = spec.width / spec.height;
+  const lumens = spec.lumens * lightLoss;
+  const { width: wallWidth, pictureHeight } = defaultSite.walls[wall];
+  const width = Math.min(Math.sqrt((lumens * aspect) / needed), wallWidth, pictureHeight * aspect);
+  return { width, height: width / aspect, lux: (lumens * aspect) / width ** 2 };
+}
 
 export function verdict(
   conditions: Conditions,
@@ -66,5 +110,5 @@ export function verdict(
     if (earliestGood === null) next = " It will not look good before midnight without more projector light or less street light.";
     else if (earliestGood > conditions.time) next = ` It should look good from ${earliestGood}.`;
   }
-  return { contrast, rating, earliestGood, text: SENTENCES[rating] + next };
+  return { contrast, rating, earliestGood, text: (contrast >= CONTRAST_LEVELS.fullMotionVideo ? CINEMA : SENTENCES[rating]) + next };
 }

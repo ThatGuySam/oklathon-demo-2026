@@ -1,8 +1,11 @@
 import { siteDefaults } from "../light/site";
-import { projectors, resolveSpec } from "../projectors";
+import { findProjector, projectors, resolveSpec } from "../projectors";
 import { LENGTH, PICTURE_H, onWall } from "../scene/geometry";
 import { cornersFromPosition } from "../scene/optics";
 import type { Corners, ProjectorSetup, Settings, Wall } from "../shared/types";
+
+/** Two of these light the front wall well after dark. One rates poor. */
+const DEFAULT_MODEL = "panasonic-pt-rz21k";
 
 /** Nobody has confirmed an event date. The panel says so while this date is set. */
 export const ASSUMED_DATE = "2027-04-17";
@@ -35,10 +38,10 @@ export function roundCorners(c: Corners): Corners {
 
 function newProjector(id: string, wall: Wall, slice: [number, number], like?: ProjectorSetup): ProjectorSetup {
   // The list may be empty. "custom" starts from example values that are labelled as such.
-  const listed = projectors.find((p) => p.lumens >= 15_000) ?? projectors[0];
+  const listed = findProjector(DEFAULT_MODEL) ?? projectors[0];
   const base: ProjectorSetup = {
     id, spec: listed?.id ?? "custom", enabled: true, wall, position: [0, 2, 30], target: [0, 4, 0],
-    throwRatio: listed?.throwMin ?? 1, lightLoss: 0.7, slice, overlap: 0.1, displayId: null, displayLabel: "", corners: FULL_FRAME,
+    throwRatio: listed?.throwMin ?? 1, lightLoss: 0.65, slice, overlap: 0.1, displayId: null, displayLabel: "", corners: FULL_FRAME,
     ...(listed ? {} : { custom: {} }),
   };
   if (!like) return placeForSlice(base);
@@ -60,10 +63,10 @@ export function withCount(current: ProjectorSetup[], count: 1 | 2 | 3): Projecto
 export function defaultSettings(): Settings {
   return {
     version: 1,
-    projectors: withCount([], 1),
+    projectors: withCount([], 2),
     conditions: {
       date: ASSUMED_DATE, time: "21:00", weather: "clear", streetLux: siteDefaults.streetLux, canopyLamps: false,
-      wallReflectance: siteDefaults.wallReflectance, wetGround: true,
+      wallReflectance: siteDefaults.wallReflectance, wetGround: false,
     },
     tracking: {
       enabled: false, cameraLabel: "", mode: "elsewhere", wallCorners: [[0.1, 0.2], [0.9, 0.2], [0.9, 0.7], [0.1, 0.7]], mirror: true,

@@ -1,6 +1,6 @@
 // One lighting model for every surface. Light adds up in lux, turns into cd/m², and a single exposure makes the screen.
 // The projector and lamp formulas repeat optics.ts, which is where they are tested.
-import { BEAM_BOTTOM, CANOPY, GROUND, LENGTH, PANELS, PICTURE_H, PITCH, ROOF, STEM_DEPTH } from "./geometry";
+import { BEAM_BOTTOM, CANOPY, GROUND, LENGTH, PANELS, PICTURE_H, PITCH, ROOF, STEM_DEPTH, STEM_ROOT } from "./geometry";
 
 const f = (n: number): string => (Number.isInteger(n) ? `${n}.0` : `${n}`);
 
@@ -9,6 +9,7 @@ const constants = /* glsl */ `
 #define LENGTH ${f(LENGTH)}
 #define PICTURE_H ${f(PICTURE_H)}
 #define STEM_DEPTH ${f(STEM_DEPTH)}
+#define STEM_ROOT ${f(STEM_ROOT)}
 #define BEAM_BOTTOM ${f(BEAM_BOTTOM)}
 #define CANOPY ${f(CANOPY)}
 #define ROOF ${f(ROOF)}
@@ -22,9 +23,12 @@ uniform float uExposure;
 uniform float uSkyExposure;
 uniform float uLinear; // 1 while drawing the reflection, which must stay in cd/m²
 
-vec3 toScreen(vec3 luminance, float exposure) {
+vec3 toScreen(vec3 luminance, float exposure, float toe) {
   if (uLinear > 0.5) return luminance;
   vec3 x = luminance * exposure;
+  // A dark scene looks flat on a lit screen, so shadows get a film-like toe. The curve is the same at every hour.
+  float grey = dot(x, vec3(0.2126, 0.7152, 0.0722));
+  x *= pow(clamp(grey / 0.3, 0.001, 1.0), toe);
   // Straight up to 0.7, then a soft shoulder, so bright picture areas keep their colour a little longer.
   vec3 y = mix(x, 0.7 + 0.3 * (1.0 - exp(-(x - 0.7) / 0.3)), step(0.7, x));
   vec3 s = mix(12.92 * y, 1.055 * pow(max(y, 0.0), vec3(1.0 / 2.4)) - 0.055, step(0.0031308, y));
@@ -65,8 +69,8 @@ vec3 skyLuminance(vec3 dir) {
   vec2 flat_ = normalize(dir.xz + 1e-5), sun = normalize(uSunDir.xz + 1e-5);
   float toward = pow(max(dot(flat_, sun), 0.0), 3.0) * exp(-h * 5.0);
   vec3 c = uSkyLux / PI * base * (1.0 + uGlow * toward);
-  c += uCityGlow * vec3(0.8, 0.95, 1.6) * (0.35 + 0.65 * exp(-h * 2.5));
-  c += uCityGlow * vec3(1.4, 0.75, 0.55) * exp(-h * 9.0);
+  c += uCityGlow * vec3(0.55, 0.78, 2.1) * (0.35 + 0.65 * exp(-h * 2.5));
+  c += uCityGlow * vec3(1.5, 0.75, 0.5) * exp(-h * 9.0);
   return c;
 }
 `;
@@ -99,7 +103,7 @@ uniform float uWallRho;
 uniform float uStreet;
 uniform float uLamp; // candela each
 uniform float uWet;
-uniform float uHeat; // 0 off, 1 lux, 2 contrast
+uniform float uHeat; // 0 off, 1 lux, 2 contrast, 3 raw lux for measuring
 
 uniform sampler2D uFront;
 uniform sampler2D uEast;
@@ -249,10 +253,10 @@ void main() {
 
 #if KIND == 5
   // The visible lamp, 0.18 m square.
-  gl_FragColor = vec4(toScreen(vec3(1.10, 0.98, 0.72) * (uLamp / 0.0324 + 0.02 * uSkyLux), uExposure), 1.0);
+  gl_FragColor = vec4(toScreen(vec3(1.10, 0.98, 0.72) * (uLamp / 0.0324 + 0.02 * uSkyLux), uExposure, 0.0), 1.0);
   return;
 #elif KIND == 9
-  gl_FragColor = vec4(toScreen(vec3(9.0, 6.6, 3.6), uExposure), 1.0);
+  gl_FragColor = vec4(toScreen(vec3(9.0, 6.6, 3.6), uExposure, 0.0), 1.0);
   return;
 #else
 
@@ -263,13 +267,18 @@ void main() {
   }
   float open = openSky(p, n);
   float level = uSkyLux + uSunLux * max(uSunDir.y, 0.0);
-  float bounce = uGroundRho * level * (0.5 - 0.5 * n.y);
+  // A wall that faces away from the sun looks at ground in the building's own shadow, as in src/light/ambient.ts.
+  float ahead = abs(n.y) > 0.5 || dot(n.xz, uSunDir.xz) > 0.0 ? level : uSkyLux;
+  float bounce = uGroundRho * ahead * (0.5 - 0.5 * n.y);
   float moon = uMoonLux * max(dot(n, uMoonDir), 0.0);
   float street = uStreet * (n.y < -0.5 ? 0.12 : n.y > 0.5 ? 1.0 : (n.z > 0.5 || n.x > 0.5) ? 1.0 : 0.55);
+#if KIND == 6 || KIND == 8
+  street *= 0.25; // The lamps light this lot, not the town.
+#endif
   float house = uLamp > 0.0 && p.z > -0.05 && p.z < 16.0 ? lamps(p, n) : 0.0;
 
   vec3 lux = sun * uSunColor + uSkyLux * open * uSkyColor + bounce * mix(uSkyColor, uSunColor, 0.4)
-    + moon * vec3(0.92, 1.0, 1.15) + street * vec3(1.16, 0.97, 0.80) + house * vec3(1.13, 0.99, 0.72);
+    + moon * vec3(0.92, 1.0, 1.15) + street * vec3(1.09, 0.98, 0.90) + house * vec3(1.13, 0.99, 0.72);
   float ambient = sun + uSkyLux * open + bounce + moon + street + house;
 
   vec2 levels = vec2(0.0);
@@ -289,7 +298,7 @@ void main() {
   rho = vec3(0.30, 0.29, 0.275) * mix(0.8, 1.15, fbm(p * 2.2)) * mix(1.0, 0.6, uWet);
 #elif KIND == 2
   float grain = mix(0.75, 1.25, fbm(p * 9.0));
-  float pool = smoothstep(0.42, 0.62, fbm(vec3(p.x * 0.28, 3.0, p.z * 0.42)));
+  float pool = smoothstep(0.30, 0.72, fbm(vec3(p.x * 0.34, 3.0, p.z * 0.34)));
   rho = vec3(0.105, 0.107, 0.112) * grain * mix(1.0, mix(0.55, 0.38, pool), uWet);
 #elif KIND == 3
   rho = vec3(0.045, 0.038, 0.033);
@@ -317,22 +326,28 @@ void main() {
     vec4 at = uReflectionMatrix * vec4(p, 1.0);
     vec2 uv = at.xy / at.w * 0.5 + 0.5;
     float fresnel = 0.03 + 0.97 * pow(1.0 - max(dot(eye, n), 0.0), 5.0);
-    float rough = mix(1.0, 0.22, pool);
+    float rough = mix(1.0, 0.5, pool);
     // Wet asphalt smears reflections toward the viewer much more than sideways.
     vec3 sum = vec3(0.0);
     float total = 0.0;
-    float wobble = (value(p * 14.0) - 0.5) * 0.006;
-    for (int i = -4; i <= 4; i++) {
-      float w = exp(-float(i * i) * 0.12);
-      vec2 o = vec2(wobble * rough, float(i) * 0.026 * rough);
-      sum += w * textureLod(uReflection, clamp(uv + o, 0.002, 0.998), 1.0 + 3.0 * rough).rgb;
+    vec2 wobble = (vec2(value(p * 14.0), hash(floor(p * 60.0))) - 0.5) * vec2(0.012, 0.03);
+    for (int i = -6; i <= 6; i++) {
+      float w = exp(-float(i * i) * 0.06);
+      vec2 o = (vec2(0.0, float(i) * 0.03) + wobble) * rough;
+      sum += w * textureLod(uReflection, clamp(uv + o, 0.002, 0.998), 2.0 + 2.0 * rough).rgb;
       total += w;
     }
-    luminance += sum / total * fresnel * mix(0.55, 1.0, pool) * uWet;
+    luminance += sum / total * fresnel * mix(0.35, 1.0, pool) * uWet;
   }
 #endif
 
 #if KIND == 0
+  if (uHeat > 2.5) {
+    // The strip of wall inside each stem is not seen, so it does not count.
+    float along = (n.x > 0.5 ? -p.z : p.x) / (2.0 * HALF_PITCH);
+    gl_FragColor = vec4(ambient, levels, abs(fract(along) - 0.5) * 2.0 * HALF_PITCH > STEM_ROOT ? 1.0 : 0.0);
+    return;
+  }
   if (uHeat > 0.5 && uLinear < 0.5 && (n.z > 0.5 || n.x > 0.5) && p.y < PICTURE_H) {
     float v = uHeat < 1.5 ? ambient + levels.x : (ambient + levels.x) / max(ambient + levels.y, 1e-6);
     vec3 c = uHeat < 1.5 ? band(v, vec4(3.0, 10.0, 30.0, 100.0), vec3(300.0, 1000.0, 10000.0))
@@ -345,8 +360,8 @@ void main() {
   // Far scenery fades into the horizon.
   float away = distance(cameraPosition, p);
   vec3 air = skyLuminance(normalize(vec3(p.x - cameraPosition.x, 0.4, p.z - cameraPosition.z)));
-  luminance = mix(luminance, air, 0.55 * (1.0 - exp(-max(away - 45.0, 0.0) / 160.0)));
-  gl_FragColor = vec4(toScreen(luminance, uExposure), 1.0);
+  luminance = mix(luminance, air, 0.4 * (1.0 - exp(-max(away - 45.0, 0.0) / 160.0)));
+  gl_FragColor = vec4(toScreen(luminance, uExposure, 0.32), 1.0);
 #endif
 }
 `;
@@ -380,6 +395,6 @@ void main() {
     float spot = length(fract(dir * 190.0) - 0.5);
     c += uStars * step(0.9965, pick) * smoothstep(0.32, 0.05, spot) * smoothstep(0.02, 0.35, dir.y) * vec3(0.9, 1.0, 1.15);
   }
-  gl_FragColor = vec4(toScreen(c, exposure), 1.0);
+  gl_FragColor = vec4(toScreen(c, exposure, 0.0), 1.0);
 }
 `;

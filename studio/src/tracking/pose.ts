@@ -27,20 +27,27 @@ export function buildFigure(joints: readonly Joint[], size: { width: number; hei
     return usable ? { x: joint.x * size.width, y: joint.y * size.height } : null;
   };
 
-  const shoulders = middle(point(11), point(12));
-  const pelvis = middle(point(23), point(24));
+  // Shoulders keep a minimum width, so the arms stay clear of the body when someone turns sideways.
+  const side = sideOf(point(11), point(12)) || sideOf(point(23), point(24)) || sideOf(point(11), point(24)) || sideOf(point(23), point(12)) || 1;
+  const shoulders = centre(point(11), point(12), side * 0.1 * height);
+  const pelvis = centre(point(23), point(24), side * 0.06 * height);
   if (!shoulders && !pelvis) return null;
   const hips = pelvis ?? offset(shoulders, 0, 0.3 * height);
   const neck = limit(hips, shoulders ?? offset(hips, 0, -0.3 * height), 0.34 * height);
 
-  // Shoulders keep a minimum width, so the arms stay clear of the body when someone turns sideways.
-  const side = sideOf(point(11), point(12)) || sideOf(point(23), point(24)) || 1;
   const head = limit(neck, middle(point(7), point(8)) ?? point(0) ?? offset(neck, 0, -0.17 * height), 0.2 * height, 0.15 * height);
 
+  // The cartoon's head is bigger than a real one, so raised arms would hide behind it. Move them out to its side.
+  const clear = (joint: Point, sign: number): Point => {
+    const reach = 0.24 * height, up = joint.y - head.y;
+    if (Math.abs(up) >= reach) return joint;
+    const across = Math.sqrt(reach * reach - up * up);
+    return Math.hypot(joint.x - head.x, up) >= reach ? joint : { x: head.x + sign * across, y: joint.y };
+  };
   const arm = (sign: number, [, elbow, wrist]: [number, number, number]): Limb => {
     const root = offset(neck, sign * 0.1 * height, 0.02 * height);
-    const joint = limit(root, point(elbow) ?? offset(root, sign * 0.1 * height, 0.12 * height), 0.19 * height);
-    return { root, middle: joint, end: limit(joint, point(wrist) ?? offset(joint, sign * 0.05 * height, 0.15 * height), 0.19 * height) };
+    const joint = clear(limit(root, point(elbow) ?? offset(root, sign * 0.1 * height, 0.12 * height), 0.19 * height), sign);
+    return { root, middle: joint, end: clear(limit(joint, point(wrist) ?? offset(joint, sign * 0.05 * height, 0.15 * height), 0.19 * height), sign) };
   };
   const leg = (sign: number, [, knee, ankle]: [number, number, number]): Limb => {
     const root = offset(hips, sign * 0.065 * height, 0);
@@ -52,6 +59,12 @@ export function buildFigure(joints: readonly Joint[], size: { width: number; hei
     leftArm: arm(side, [11, 13, 15]), rightArm: arm(-side, [12, 14, 16]),
     leftLeg: leg(side, [23, 25, 27]), rightLeg: leg(-side, [24, 26, 28]),
   };
+}
+
+/** Centre of a left and right pair. When one is missing, half a body width is added so the body does not lean. */
+function centre(left: Point | null, right: Point | null, half: number): Point | null {
+  if (left && right) return middle(left, right);
+  return left ? offset(left, -half, 0) : right ? offset(right, half, 0) : null;
 }
 
 function middle(a: Point | null, b: Point | null): Point | null {

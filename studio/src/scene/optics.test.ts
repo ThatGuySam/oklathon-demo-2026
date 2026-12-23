@@ -85,7 +85,8 @@ describe("building light", () => {
   test("canopy lamps average the requested lux", () => {
     const candela = lampCandela(20);
     let sum = 0;
-    const n = 96, m = 48;
+    // Finer than the grid in optics.ts and not a multiple of it, so the two cannot share a sampling error.
+    const n = 1000, m = 90;
     for (let i = 0; i < n; i++) for (let j = 0; j < m; j++) {
       const p = onWall("front", ((i + 0.5) / n) * LENGTH, 0, ((j + 0.5) / m) * 7.09);
       for (const lamp of canopyLamps()) sum += candela * lampLux(lamp, p, wallNormal("front"));

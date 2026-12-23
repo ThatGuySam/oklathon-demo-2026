@@ -1,12 +1,13 @@
 #!/usr/bin/env bun
 // Unpacks or installs each package for this system, starts it with --self-test, and fails if any copy fails.
+// Words after the two folders go to the app, for example --ozone-platform=headless on a Linux machine with no display.
 // It installs the Windows version into the output folder, so use it on a throwaway build machine.
 import { chmod, mkdir, readdir, readFile } from "node:fs/promises";
 import { basename, join, resolve } from "node:path";
 
-const [packagesArg, outputArg] = process.argv.slice(2);
+const [packagesArg, outputArg, ...appArgs] = process.argv.slice(2);
 if (!packagesArg || !outputArg) {
-  console.error("Usage: smoke.ts PACKAGES_FOLDER OUTPUT_FOLDER");
+  console.error("Usage: smoke.ts PACKAGES_FOLDER OUTPUT_FOLDER [APP_OPTIONS]");
   process.exit(2);
 }
 const packages = resolve(packagesArg);
@@ -15,7 +16,7 @@ const output = resolve(outputArg);
 async function run(command: string[], env: Record<string, string> = {}): Promise<number> {
   console.log(`> ${command.join(" ")}`);
   const child = Bun.spawn(command, { stdout: "inherit", stderr: "inherit", env: { ...process.env, ...env } });
-  const timer = setTimeout(() => child.kill(), 240_000);
+  const timer = setTimeout(() => child.kill(), 540_000);
   const code = await child.exited;
   clearTimeout(timer);
   return code;
@@ -67,7 +68,7 @@ for (const name of names.sort()) {
   await mkdir(report, { recursive: true });
   try {
     const { command, env } = await prepare(join(packages, name), folder);
-    const code = await run([...command, "--self-test", report], env);
+    const code = await run([...command, ...appArgs, "--self-test", report], env);
     // The exit code alone could come from a wrapper, so the app's own report must agree.
     const result = JSON.parse(await readFile(join(report, "result.json"), "utf8")) as { passed: boolean };
     if (code !== 0 || !result.passed) throw new Error(`exit code ${code}, passed ${result.passed}`);

@@ -9,7 +9,11 @@ export interface FrameMessage {
   people: Person[];
   /** Null when body tracking is off, so the show plays without fish. */
   play: PlayState | null;
+  /** A plain black or white picture, while the camera looks for the wall. */
+  flash?: Flash;
 }
+
+export type Flash = "black" | "white" | null;
 
 const isFrame = (value: unknown): value is FrameMessage =>
   typeof value === "object" && value !== null &&

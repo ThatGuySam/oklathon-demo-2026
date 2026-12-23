@@ -1,65 +1,152 @@
-# Projectors for the front wall
+# What to rent for the front wall
 
-- `Tease:` How much light each projector layout puts on the wall. Real models are still to be added.
-- `Lede:` The product research is not done. This memo holds the wall arithmetic and the list of facts still to look up.
-- `Why it matters:` Do not rent from this memo yet. It names no model, because no spec sheet was read.
-- `Go deeper:` [Earlier projection research](../projection/memo.md) and its [source log](../projection/sources.md).
+- `Tease:` Three 30,000-lumen projectors on proper power make a good picture. Two make a usable one.
+- `Lede:` Start by measuring the street light. If it can be cut from 10 lux to 5, two 20,000-lumen projectors look good too.
+- `Why it matters:` On ordinary 120 V outlets, a big projector can lose half to two thirds of its light.
+- `Go deeper:` [Light on the wall](../lighting/memo.md), [large projectors](large-venue.md), [smaller projectors](mid-size-and-small.md).
 
 - Date: 2026-12-22
-- Status: incomplete. Web search and page reading were blocked during this work. No new page was opened.
+- Status: worked out by the app's own code. Nothing has been tried at the wall. The street light is a guess.
 
-## What is missing
+## Short answer
 
-- `studio/data/projectors.json` is an empty list. The brief asked for 14 to 20 real projectors.
-- There is no evidence here about which models rental houses supply or mapping crews use.
-- There are no rental prices.
-- There is no sourced comparison of ANSI, ISO 21118 and centre lumens.
-- There is no sourced figure for loss from aging or picture mode.
+1. **Measure the street light first.** It changes the answer more than the projector does.
+2. **Good picture on the whole front wall:** three Panasonic PT-RZ31K, or another model near 30,000 lumens.
+3. **Usable picture for less:** two PT-RZ31K. They land just short of "good".
+4. **If the wall can be brought down to 5 lux:** two PT-RZ21K are enough for "good".
+5. **Do not cover the whole wall with one projector.** Even 30,000 lumens rates "poor" at 10 lux. More than half the light misses the wall.
+6. **Ask for 200 to 240 V power in writing.** See below.
+7. **The borrowed EB-2250U:** use it for a picture up to about 8 m wide, or for a test night. It cannot do the whole wall.
 
-People can still enter a projector by hand in the app. The starting values there are examples, not a product.
+"Usable" means contrast of 7:1 or more. "Good" means 15:1 or more. The [lighting memo](../lighting/memo.md) gives the standard behind them.
 
-## Light on the wall
+## The evening of April 17, 2027
 
-This is arithmetic, not a measurement. The wall is 29.3 m by 7.8 m. Each picture has a 16:10 shape. Light is taken as even across the picture. Numbers are for 10,000 lumens per projector, so 20,000 lumens gives twice as much. They are before any loss and leave out street light.
+The date is a placeholder. Clear sky, 10 lux of street light, canopy lamps off, projectors side by side on the front wall. Sunset is 20:05. Each cell is contrast to one, then the rating.
 
-| Layout | Each picture | Picture height used by the wall | Light away from overlaps |
-|---|---|---|---|
-| One projector, full width | 29.3 m by 18.3 m | 43% | 19 lux |
-| Two side by side, overlap of 10% of the wall | 16.1 m by 10.1 m | 77% | 62 lux |
-| Three side by side, sized to the wall height | 12.5 m by 7.8 m | 100% | 103 lux |
+| Time | Sun height | Light on wall, lux | 1 × PT-RZ21K | 2 × PT-RZ21K | 3 × PT-RZ21K | 1 × PT-RZ31K | 2 × PT-RZ31K | 3 × PT-RZ31K | 1 × EB-2250U |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| 17:00 | 36.4° | 10401 | 1.0 washed out | 1.0 washed out | 1.0 washed out | 1.0 washed out | 1.0 washed out | 1.0 washed out | 1.0 washed out |
+| 18:00 | 24.4° | 6700 | 1.0 washed out | 1.0 washed out | 1.0 washed out | 1.0 washed out | 1.0 washed out | 1.0 washed out | 1.0 washed out |
+| 19:00 | 12.2° | 2719 | 1.0 washed out | 1.0 washed out | 1.0 washed out | 1.0 washed out | 1.0 washed out | 1.0 washed out | 1.0 washed out |
+| 20:00 | 0.6° | 482 | 1.0 washed out | 1.1 washed out | 1.2 washed out | 1.0 washed out | 1.2 washed out | 1.3 washed out | 1.0 washed out |
+| 20:30 | -5.7° | 12.2 | 2.9 poor | 7.5 usable | 10.5 usable | 3.9 poor | 10.8 usable | 15.2 good | 1.3 washed out |
+| 21:00 | -11.5° | 10.1 | 3.4 poor | 8.9 usable | 12.5 usable | 4.6 poor | 12.9 usable | 18.3 good | 1.4 washed out |
+| 22:00 | -22.3° | 10.1 | 3.4 poor | 8.9 usable | 12.5 usable | 4.6 poor | 12.9 usable | 18.3 good | 1.4 washed out |
+| 23:00 | -31.8° | 10.1 | 3.4 poor | 8.9 usable | 12.5 usable | 4.6 poor | 12.9 usable | 18.3 good | 1.4 washed out |
 
-What this shows:
+Start the show at 20:30 or later. After 21:00 it gets no darker, because street light is all that is left.
 
-- One projector wastes more than half its light above and below the wall.
-- Going from one to two projectors raises the light by about 3.3 times, not 2 times. Less light misses the wall.
-- With three, height sets the size. The pictures then overlap by about 4.1 m at each join.
-- A stack of projectors on the same picture adds their light together.
+| Setup | Image each | Lens to wall | Projector light on wall | Usable from | Good from |
+| --- | --- | --- | --- | --- | --- |
+| 1 × PT-RZ21K | 29.3 × 18.3 m | 48.9 m | 24 lux | never | never |
+| 2 × PT-RZ21K | 16.1 × 10.1 m | 26.9 m | 80 lux | 20:28 | never |
+| 3 × PT-RZ21K | 13.4 × 8.4 m | 22.3 m | 116 lux | 20:24 | never |
+| 1 × PT-RZ31K | 29.3 × 18.3 m | 48.9 m | 36 lux | never | never |
+| 2 × PT-RZ31K | 16.1 × 10.1 m | 26.9 m | 120 lux | 20:23 | never |
+| 3 × PT-RZ31K | 13.4 × 8.4 m | 22.3 m | 174 lux | 20:20 | 20:30 |
+| 1 × EB-2250U | 29.3 × 18.3 m | 40.4 m | 5 lux | never | never |
 
-Distance is the throw ratio times the picture width [70](https://phasevoid.com/guides/projection-mapping/). At a throw ratio of 1.0, the lens sits about 29 m, 16 m or 12.5 m from the wall in the three layouts. Measure the clear depth of the parking lot before choosing a lens.
+"Lens to wall" uses each lens at its widest setting. Nobody has checked how much clear depth the lot has. For less distance, ask for a wider lens. Panasonic lists the ET-D75LE10 at 1.30 to 1.67 for the [PT-RZ21K](https://docs.connect.panasonic.com/projector/products/rz21k/spec/), against 1.67 to 2.41 for the lens used here.
 
-## Rated light and real light
+## If the street light is different
 
-The earlier review logged one guide that says to treat calibrated output as about half of rated lumens [81](https://www.projectorcentral.com/How-Bright-Should-Your-Projector-Be.htm). The log's wording for that row is reversed, so check the page. It was not opened again for this memo. It is general advice, not a figure for large rental projectors.
+At 22:00, same setups:
 
-Digital keystone also costs brightness. Placement and optical lens shift are better [46](https://www.projectorcentral.com/Understanding-Lens-Offset-and-Lens-Shift.htm).
+| Street light | 1 × PT-RZ21K | 2 × PT-RZ21K | 3 × PT-RZ21K | 1 × PT-RZ31K | 2 × PT-RZ31K | 3 × PT-RZ31K | 1 × EB-2250U |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| 2 lux | 12.8 usable | 39.9 good | 57.3 excellent | 18.7 good | 59.3 excellent | 85.3 excellent | 3.2 poor |
+| 5 lux | 5.8 poor | 16.8 good | 23.9 good | 8.2 usable | 24.7 good | 35.4 good | 1.9 washed out |
+| 10 lux | 3.4 poor | 8.9 usable | 12.5 usable | 4.6 poor | 12.9 usable | 18.3 good | 1.4 washed out |
+| 25 lux | 1.9 washed out | 4.2 poor | 5.6 poor | 2.4 poor | 5.8 poor | 7.9 usable | 1.1 washed out |
 
-## How to add a real projector
+## Power
 
-1. Read the maker's spec sheet or manual. Add its address and the date read to `sources`.
-2. Copy the lumens and record the basis the maker states. Use `unstated` if there is none.
-3. For a model with changeable lenses, use one named lens. Name it in `notes`.
-4. Convert lens shift to a fraction of the picture height, measured from the centre. Copy the maker's wording into `notes`.
-   - If 100% means the full picture height, 50% becomes 0.5.
-   - If 100% means half the picture height, 50% becomes 0.25.
-   - If the maker does not say which, look for a diagram in the manual. Do not guess.
-5. Use `null` for an unknown contrast, noise, power or weight.
+Many large projectors dim, or do not start, on a household outlet.
 
-The app refuses to load a built-in projector with no source or with an impossible value.
+| Model | On 100 to 120 V | Source |
+|---|---|---|
+| Panasonic PT-RZ21K | About 50% | [Panasonic](https://docs.connect.panasonic.com/projector/products/rz21k/spec/) |
+| Panasonic PT-RZ31K | About one third | [Panasonic](https://eu.connect.panasonic.com/sites/default/files/media/document/2024-04/rz31k_spec_en_0.pdf) |
+| Panasonic PT-RQ35K | About one third | [Panasonic](https://ap.connect.panasonic.com/sites/default/files/media/document/2025-02/rq35k_spec_en.pdf) |
+| Epson EB-L30000U | About 30%. Epson says 120 V is for service only | [Epson](https://files.support.epson.com/docid/cpd5/cpd59255.pdf) |
+| Epson EB-PU2220B | About 60%, stated for a 100 V cord | [Epson](https://files.support.epson.com/pdf/specs/specifications_ebpu2220series_en_r100.pdf) |
+| Barco UDM-4K22 | 70% at most, stated for 120 to 160 V | [Barco](https://assets.barco.com/m/5baeef26d9138bb3/original/UDM-4K22-en-Spec-sheet.pdf) |
+| Barco UDX-4K32 | "Reduced power". No figure given | [Barco](https://assets.barco.com/m/68e96a3b1d09716e/original/UDX-4K32-en-Spec-sheet.pdf) |
+| Christie Boxer 4K30 | One lamp of six. No figure given | [Christie](https://www.christiedigital.com/globalassets/resources/public/020-101902-14-Christie-LIT-GUID-SET-Boxer-4K.pdf) |
+| Barco HDX-W20 FLEX | Not listed. 200 to 240 V only | [Barco](https://assets.barco.com/m/2a7cc1ec7df0d6e7/original/HDX-W20-FLEX-en-Spec-sheet.pdf) |
+| Christie Griffyn 4K32-RGB | Not listed. 200 to 240 V only | [Christie](https://www.christiedigital.com/globalassets/resources/public/griffyn-4k32-rgb-datasheet.pdf) |
 
-## Still to look up
+On 120 V, the 20,000 and 30,000-lumen Panasonics both give about 10,000 lumens. Three of either then rate "poor".
 
-- Rental lists from several houses, with the lens each one supplies.
-- Spec sheets for the groups in the brief: 10,000 to 30,000 lumens and up, 5,000 to 9,000, 3,000 to 5,000, short throw, and outdoor rated.
-- The lumens standards, from the standards bodies or maker explanations.
-- Brightness in each picture mode, and light output over the life of a laser or lamp.
-- Rental prices, only where a page states them.
+Panasonic asks for a grounded 30 A outlet for each PT-RZ31K at 200 to 240 V, and 15 A for each [PT-RZ21K](https://pna-b2b-storage-mkt.s3.amazonaws.com/production/258000_rz21k_spec_en.pdf). Nobody has checked what the building or a hired generator can supply. Ask an electrician.
+
+## Other large models
+
+At 22:00 with 10 lux of street light:
+
+| Model | Rated lumens | One | Two | Three | Lumens on 120 V | Three on 120 V |
+| --- | --- | --- | --- | --- | --- | --- |
+| Panasonic PT-RZ21K | 20,000 ISO 21118 | 3.4 poor | 8.9 usable | 12.5 usable | 10,000 | 6.7 poor |
+| Panasonic PT-RZ31K | 30,000 ISO 21118 | 4.6 poor | 12.9 usable | 18.3 good | 10,000 | 6.7 poor |
+| Panasonic PT-RQ35K | 30,500 ISO 21118 | 4.6 poor | 13.1 usable | 18.6 good | 10,167 | 6.8 poor |
+| Barco UDX-4K32 | 29,000 ANSI | 4.4 poor | 12.5 usable | 17.5 good | less, no figure | - |
+| Barco UDM-4K22 | 19,000 ANSI | 3.2 poor | 8.5 usable | 11.9 usable | 13,300 | 8.6 usable |
+| Barco HDX-W20 FLEX | 20,000 centre | 2.8 poor | 7.1 usable | 9.8 usable | does not run | - |
+| Christie Griffyn 4K32-RGB | 30,000 ANSI | 5.2 poor | 14.9 usable | 15.3 good | does not run | - |
+| Christie Boxer 4K30 | 29,000 ANSI | 4.1 poor | 11.4 usable | 11.7 usable | less, no figure | - |
+| Epson EB-L30000U | 30,000 ISO 21118 | 4.6 poor | 12.9 usable | 18.2 good | 9,000 | 6.1 poor |
+| Epson EB-PU2220B | 20,000 ISO 21118 | 3.4 poor | 8.9 usable | 12.4 usable | 12,000 | 7.9 usable |
+
+- The two lamp models, Boxer 4K30 and HDX-W20 FLEX, are counted at 50% of rated light, because used lamps are dim.
+- A third projector adds little for the Christie models. Their wider image already fills the wall height with two.
+- The HDX-W20 FLEX is rated in centre lumens, which flatters it.
+
+Rated lumens each projector needs, if 65% arrives:
+
+| Projectors | Usable | Good |
+| --- | --- | --- |
+| 1 | 49,700 | 116,000 |
+| 2 | 15,100 | 35,100 |
+| 3 | 10,400 | 24,300 |
+
+## The borrowed EB-2250U
+
+One EB-2250U, counted at 2,500 lumens on the wall because its lamp is probably used. This is the largest full 16:10 picture at 22:00:
+
+| Street light | Usable (7:1) | Good (15:1) | Light at the usable size |
+| --- | --- | --- | --- |
+| 2 lux | 13.4 × 8.4 m | 11.8 × 7.4 m | 22 lux |
+| 5 lux | 11.5 × 7.2 m | 7.5 × 4.7 m | 30 lux |
+| 10 lux | 8.1 × 5.1 m | 5.3 × 3.3 m | 60 lux |
+| 25 lux | 5.2 × 3.2 m | 3.4 × 2.1 m | 150 lux |
+
+At 10 lux: 8.14 × 5.09 m, 28% of the wall's width, lens 11.2 to 18.6 m away.
+
+It has no lens shift, so place it square to the wall. A window-sized sign, a door surround or one wall bay suits it better than a full scene.
+
+## List prices found
+
+| Model | Price for 24 hours | Three for one day |
+|---|---|---|
+| PT-RZ21K | [$2,858.90](https://rentforevent.com/product/panasonic-pt-rz21ku-21000-lumens/) | $8,576.70 |
+| PT-RZ31K | [$4,449.00](https://rentforevent.com/sf/video-rentals/projector-rental/) | $13,347.00 |
+
+These come from one firm outside Oklahoma. We did not confirm whether lens, delivery, power or crew is included. Get a local quote.
+
+## What to ask the rental house
+
+- Which lens comes with it, and its throw ratio.
+- Hours on the laser or lamp.
+- The power connector, voltage and current for each unit.
+- A weather cover. None of the large models has a stated rain rating.
+- Stands or a platform, and someone to line up the pictures.
+
+## Limits of these numbers
+
+- **Light arriving:** 65% of rated for lasers and 50% for used lamps. Both are assumptions based on reviews and [one practitioner](https://www.baptistejaze.com/en/blog/lumens-vs-lux-projection).
+- **Full white:** ratings compare white with black. Most scenes are darker than white, so they look weaker.
+- **Contrast figures:** some makers give only a dynamic contrast. That matters little here, because street light sets the black level.
+- **Stricter advice exists.** The same practitioner asks for at least 200 lux in a city at night. Three PT-RZ31K give about 174.
+
+To print these tables again, run `bun src/light/table.ts` in `studio/`.

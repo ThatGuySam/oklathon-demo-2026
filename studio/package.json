@@ -3,6 +3,8 @@
   "productName": "StarSpace Studio",
   "version": "0.2.0",
   "description": "Preview projectors on StarSpace46, then run the show.",
+  "author": "StarSpace Studio contributors",
+  "desktopName": "starspace-studio.desktop",
   "private": true,
   "type": "module",
   "main": "dist-electron/main.cjs",
@@ -12,7 +14,7 @@
     "test": "bun test",
     "build": "vite build && bun scripts/build-electron.ts",
     "start": "bun run build && electron .",
-    "package": "bun run build && electron-builder --publish never"
+    "package": "bun scripts/licences.ts && bun run build && electron-builder --publish never"
   },
   "devDependencies": {
     "@mediapipe/tasks-vision": "1.4.0",

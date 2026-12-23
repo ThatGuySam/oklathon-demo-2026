@@ -2,7 +2,7 @@ import type { Conditions, ProjectorSpec } from "../shared/types";
 import type { Projector } from "./projector";
 import { defaultSite, siteDefaults } from "./site";
 
-/** A made-up 20,000-lumen projector for the tests and the table. It is not a real model. */
+/** A made-up 20,000-lumen projector for the tests. It is not a real model. */
 export const exampleSpec: ProjectorSpec = {
   id: "example-20000",
   brand: "Example",
@@ -34,24 +34,27 @@ export const exampleConditions: Conditions = {
   wetGround: false,
 };
 
-/** Projectors side by side, 30 m from the front wall, each zoomed as tight as its slice and the wall height allow. */
-export function exampleRow(count: number, lightLoss = 0.7): Projector[] {
+/** Shares of rated light that reach the wall in a good-colour mode. Assumptions, from facts.md section 6. */
+export const LIGHT_SHARE = { newerLaser: 0.65, usedLamp: 0.5 } as const;
+
+/** Projectors side by side on the front wall, each as close as its lens allows while its image still covers its slice and the wall height. */
+export function rowOf(spec: ProjectorSpec, count: number, lightLoss: number): Projector[] {
   const { width, pictureHeight } = defaultSite.walls.front;
   const overlap = count > 1 ? 0.05 : 0;
-  const distance = 30;
-  const imageWidth = Math.max(width * (1 / count + overlap), (pictureHeight * exampleSpec.width) / exampleSpec.height);
+  const imageWidth = Math.max(width * (1 / count + overlap), (pictureHeight * spec.width) / spec.height);
+  const distance = imageWidth * spec.throwMin;
   return Array.from({ length: count }, (_, i) => {
     const centre = (width * (i + 0.5)) / count;
     return {
-      spec: exampleSpec,
+      spec,
       setup: {
         id: `example-${i + 1}`,
-        spec: "custom",
+        spec: spec.id,
         enabled: true,
         wall: "front",
         position: [centre, 2, distance],
         target: [centre, pictureHeight / 2, 0],
-        throwRatio: distance / imageWidth,
+        throwRatio: spec.throwMin,
         lightLoss,
         slice: [i / count, (i + 1) / count],
         overlap,
@@ -62,3 +65,5 @@ export function exampleRow(count: number, lightLoss = 0.7): Projector[] {
     };
   });
 }
+
+export const exampleRow = (count: number, lightLoss = 0.7): Projector[] => rowOf(exampleSpec, count, lightLoss);
