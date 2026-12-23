@@ -732,6 +732,7 @@ int main(int Argc, char** Argv)
 	RefusedEncoder(Work);
 #endif
 	RecordWindow((Work / "5k.mp4").u8string(), 5120, 2880, "4096,2304", "a 5K window is recorded");
+	RecordWindow((Work / "tall.mp4").u8string(), 2160, 3840, "2160,3840", "a tall 4K window keeps its size");
 	{
 		StarVideoWriter Writer;
 		std::thread Aborter([&Writer] { std::this_thread::sleep_for(std::chrono::milliseconds(40)); Writer.Abort(); });

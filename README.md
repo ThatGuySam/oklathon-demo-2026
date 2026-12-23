@@ -104,7 +104,7 @@ If calibration fails, the previous corners stay in place. Camera frames stay in 
 
 ## Record
 
-Press **R** in the preview or projector view. The controls disappear, and capture begins about two seconds after you press **R**. Press **R** again to stop. If you stop before capture begins, nothing is saved. Files are silent H.264 MP4 at 30 fps and the size of the window, saved in `Saved/Movies`. Windows larger than 4096x2304 are scaled down to fit. If H.264 does not work, the file is MPEG-4 instead and the app says "in a basic format". Some browsers cannot play those. Resizing the window ends the recording. `Saved` is not in Git, so copy out anything you want to keep.
+Press **R** in the preview or projector view. The controls disappear, and capture begins about two seconds after you press **R**. Press **R** again to stop. If you stop before capture begins, nothing is saved. Files are silent H.264 MP4 at 30 fps and the size of the window, saved in `Saved/Movies`. Windows larger than 4096x2304, or 2304x4096 when they are taller than wide, are scaled down to fit. If H.264 does not work, the file is MPEG-4 instead and the app says "in a basic format". Some browsers cannot play those. Resizing the window ends the recording. `Saved` is not in Git, so copy out anything you want to keep.
 
 ## System requirements
 

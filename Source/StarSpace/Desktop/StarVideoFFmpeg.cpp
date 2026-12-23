@@ -30,13 +30,14 @@ namespace
 	Arguments RecordArguments(size_t Encoder, int Width, int Height, int Rate, const std::string& Path)
 	{
 		const std::string Fps = std::to_string(Rate);
+		// Apple's encoder refuses a side above 4096. With the other side up to 2304, H.264 stays at a level most players know.
+		const std::string Limit = Height > Width ? "scale=w=min(iw\\,2304):h=min(ih\\,4096)" : "scale=w=min(iw\\,4096):h=min(ih\\,2304)";
 		Arguments Out = {"-hide_banner", "-loglevel", "warning", "-y", "-f", "rawvideo", "-pix_fmt", "bgra",
 			// Set on the input: FFmpeg 9 copies these from the frames and ignores them on the output.
 			"-color_primaries", "bt709", "-color_trc", "bt709",
 			"-video_size", std::to_string(Width) + "x" + std::to_string(Height), "-framerate", Fps, "-i", "pipe:0", "-an",
-			// Apple's encoder refuses anything above 4096x2304. Smaller pictures pass through unchanged.
-			"-vf", "scale=w=min(iw\\,4096):h=min(ih\\,2304):force_original_aspect_ratio=decrease:force_divisible_by=2:"
-				   "out_color_matrix=bt709:out_range=tv"};
+			// Pictures within the limit pass through unchanged.
+			"-vf", Limit + ":force_original_aspect_ratio=decrease:force_divisible_by=2:out_color_matrix=bt709:out_range=tv"};
 		const Arguments& Codec = Encoders(Encoder);
 		Out.insert(Out.end(), Codec.begin(), Codec.end());
 		const Arguments Tail = {"-colorspace", "bt709", "-color_range", "tv", "-r", Fps, "-movflags", "+faststart",
