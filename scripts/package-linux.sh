@@ -1,6 +1,7 @@
 #!/bin/bash
 # Builds the standalone Linux app with FFmpeg inside, tests it and compresses it. Nothing is uploaded.
-# Runs on x86_64 Linux with an NVIDIA graphics card, cmake, a C++ compiler and Unreal Engine 5.9 for Linux in UE_ROOT.
+# Runs on x86_64 Linux with an NVIDIA graphics card and Unreal Engine 5.9 for Linux in UE_ROOT.
+# Also needs cmake 3.28 or newer, a C++ compiler, python3 and readelf.
 # The test opens no window. Words after the script name go to Unreal's build command.
 # Output: Saved/Release/<version>/StarSpace-<version>-linux-x86_64.tar.gz and SHA256SUMS
 set -euo pipefail
@@ -17,6 +18,12 @@ die() {
 engine=${UE_ROOT:-}
 [ -x "$engine/Engine/Build/BatchFiles/RunUAT.sh" ] || die "set UE_ROOT to the folder of Unreal Engine 5.9"
 engine=$(cd "$engine" && pwd -P)
+# The checks at the end need these. Unreal builds for a long time before them.
+for tool in cmake c++ python3 readelf; do
+  command -v "$tool" >/dev/null || die "install $tool first"
+done
+cmake=$(cmake --version | sed -n '1s/[^0-9]*//p')
+printf '%s\n' 3.28 "$cmake" | sort -VC || die "the tests need cmake 3.28 or newer, and this is $cmake"
 name=StarSpace-$version-linux-x86_64
 out=$root/Saved/Release/$version
 stage=$root/Saved/Release/stage
@@ -56,12 +63,15 @@ if find "$package" -name '*.debug' -o -name '*.sym' -o -name '*.psym' | grep .; 
 fi
 # Every desktop Linux has glibc, and libgcc_s, which glibc's own packages require. Anything else must come with the app.
 system='ld-linux-x86-64\.so\.2|lib(c|m|dl|rt|pthread|util|resolv|gcc_s)\.so\.[0-9]+'
-for program in "$game" "$tools/ffmpeg" "$tools/ffprobe"; do
-  for library in $(readelf -d "$program" | sed -n 's/.*(NEEDED).*\[\(.*\)\]/\1/p'); do
+missing=
+while IFS= read -r file; do
+  needed=$(readelf -d "$file" | sed -n 's/.*(NEEDED).*\[\(.*\)\]/\1/p') || die "readelf cannot read $file"
+  for library in $needed; do
     [[ $library =~ ^($system)$ ]] || [ -n "$(find "$package" -name "$library" -print -quit)" ] ||
-      die "$(basename "$program") needs $library, which other computers may not have"
+      missing+=" $(basename "$file") needs $library."
   done
-done
+done < <(printf '%s\n' "$game" "$tools/ffmpeg" "$tools/ffprobe" && find "$package" -name '*.so' -o -name '*.so.*')
+[ -z "$missing" ] || die "other computers may not have every library.$missing"
 cmake -S "$root/tests" -B "$stage/native" "-DTOOLS=$tools"
 cmake --build "$stage/native"
 ctest --test-dir "$stage/native" --output-on-failure
@@ -72,9 +82,14 @@ report=$(find "$stage/smoke" -name result.txt -print -quit)
 [ -n "$report" ] || die "the smoke test ended without a report"
 [ "$(sed -n 1p "$report")" = PASS ] || die "the smoke test failed: $report"
 # Without H.264 the app still records and passes, but some browsers cannot play those files.
-recording=$(find "$stage/smoke" -name '*.mp4' -print -quit)
-codec=$("$tools/ffprobe" -v error -show_entries stream=codec_name -of csv=p=0 "$recording")
-[ "$codec" = h264 ] || die "the app recorded $codec instead of h264: $recording"
+# The app chooses again for every recording, so look at each one.
+recordings=0
+while IFS= read -r recording; do
+  codec=$("$tools/ffprobe" -v error -show_entries stream=codec_name -of csv=p=0 "$recording") || die "cannot read $recording"
+  [ "$codec" = h264 ] || die "the app recorded $codec instead of h264: $recording"
+  recordings=$((recordings + 1))
+done < <(find "$stage/smoke" -name '*.mp4')
+[ $recordings -gt 0 ] || die "the smoke test left no recording"
 echo "Smoke test passed: $report"
 
 # Without the owner options the archive would name the account that built it.
