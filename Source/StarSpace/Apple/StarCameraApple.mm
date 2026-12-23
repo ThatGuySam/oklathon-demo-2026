@@ -523,6 +523,15 @@ void StarCameraSource::Close()
 	}
 }
 
+bool StarCameraSource::Next(StarCameraDevice& Camera)
+{
+	@autoreleasepool
+	{
+		Camera = Choose(Camera.Id, true);
+	}
+	return true;
+}
+
 StarCameraSource::State StarCameraSource::Poll() const
 {
 	@autoreleasepool

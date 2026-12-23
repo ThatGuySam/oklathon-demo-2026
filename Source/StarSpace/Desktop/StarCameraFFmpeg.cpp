@@ -215,6 +215,8 @@ void StarCameraSource::Close()
 	}
 }
 
+bool StarCameraSource::Next(StarCameraDevice&) { return false; }
+
 StarCameraSource::State StarCameraSource::Poll() const { return Self->Open() ? Self->Live->Now.load() : State::Off; }
 
 StarCameraDevice StarCameraSource::Device() const

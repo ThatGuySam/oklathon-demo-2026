@@ -43,8 +43,8 @@ struct FStarCameraImpl
 	ECameraState State = ECameraState::Off;
 	FString Message; // set only in the Failed state
 	double StartTime = 0.0;
-	StarCameraDevice Selected; // the last camera that was opened, kept while the camera is off
-	bool bNextWanted = false; // N was pressed with the camera off
+	StarCameraDevice Selected; // kept while the camera is off
+	bool bNextWanted = false; // N was pressed with the camera off, and only Open can tell which one is next
 
 	TStrongObjectPtr<UTexture2D> Texture;
 	StarCameraFrame Frame;
@@ -356,9 +356,13 @@ void FStarCamera::NextDevice()
 		Impl->Open(true);
 		return;
 	}
-	// Only Toggle may ask for permission, so the step waits for it.
+	// Only Toggle may ask for permission, so this opens nothing.
 	Impl->Close();
-	Impl->bNextWanted = true;
+	Impl->bNextWanted = !StarCameraSource::Next(Impl->Selected);
+	if (!Impl->bNextWanted && Impl->Selected.Id.empty())
+	{
+		Impl->SetError(TEXT("No camera found"));
+	}
 }
 
 void FStarCamera::Toggle()

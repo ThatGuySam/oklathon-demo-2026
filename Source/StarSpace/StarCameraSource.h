@@ -46,6 +46,11 @@ public:
 	 */
 	void Open(const std::string& Id, bool Next);
 	void Close();
+	/**
+	 * Changes Camera to the one after it, or to the first if it is unplugged or empty. Empty when there is no camera.
+	 * Opens nothing. False on Windows and Linux, where looking for cameras would hold up the game thread.
+	 */
+	static bool Next(StarCameraDevice& Camera);
 	State Poll() const;
 	/** The camera Open chose. Empty until it is known. */
 	StarCameraDevice Device() const;
