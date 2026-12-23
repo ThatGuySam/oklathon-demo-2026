@@ -126,9 +126,10 @@ Goal from Sam: build for macOS, Windows, Linux and, if possible, iOS, and put FF
 - Removed the unused `MediaAssets`, `MediaUtils` and `Projects` modules and the `ElectraPlayer` plugin.
 - Added one set of helper classes for starting FFmpeg, reading video, recording and Windows or Linux cameras. They use no Unreal code, so they are tested without it. `Desktop/StarTools.cpp` tells the app where its own FFmpeg is.
 - The video player and the recorder now use them. The app runs only the FFmpeg inside it, and no longer looks in Homebrew.
-- Recording starts when the encoder is ready, about 0.3 seconds after R. Stopping before that cancels it. If H.264 does not work, the file is MPEG-4 and the message says so.
+- Recording starts when the encoder is ready, about 2 seconds after R. The notice on screen takes 1.8 seconds of that, as in 0.1.0. Stopping before that cancels it. If H.264 does not work, the file is MPEG-4 and the message says so.
 - Failures now show as a message on screen, because the panel cuts long text. An app with a missing or damaged FFmpeg says "This copy of StarSpace is incomplete. Download it again."
 - A video with ruined pictures made FFmpeg run forever. The app now gives up after 5 seconds.
+- FFmpeg can miss the first keyframe when it loops `.ts`, `.mts`, `.m2ts`, `.mpg`, `.avi` and `.wmv` files. Some froze on their last picture, others lost their opening at every loop. 0.1.0 did this too. The app now starts these files again itself.
 - `scripts/package-mac.sh` now puts our FFmpeg and all licence texts in the app, runs every check on the finished app and only then makes the zip. `scripts/check-package.py` looks for paths from the computer that built it.
 - `Packaging/LICENSE.txt` holds the terms and ships beside the app. **Sam has not read it yet.**
 
@@ -157,19 +158,42 @@ Checks after the player and recorder changed, in the Mac editor build. Most used
 | Stand-in FFmpeg without H.264 | Saved as MPEG-4, and the message says so |
 | Native tests on this Mac, with one new check for ruined video files | 14 video and recording checks and 26 calibration checks pass |
 
+A review of 0.1.1 found the looping fault, a wrong recording time in the notes, a missing check for H.264 in `scripts/package-mac.sh` and a crash when the `-StarVideo` path holds an en dash. Unreal causes that crash, so the README warns about it. The other three are fixed.
+
+| Check, 2026-12-23 | Result |
+|---|---|
+| 47 sample files with numbered pictures, 2.4 loops each, through the app's reader | Old code: 10 froze and 8 skipped pictures at the loop. New code: 45 loop exactly. The numbers in one DV and one MXF sample cannot be judged, and both play as before |
+| Pause at the loop when the app starts a file again | 0.02 to 0.06 seconds. Decoded frames in the queue cover 0.1 to 0.2 seconds |
+| Player killed while looping such a file | FFmpeg ends. With the old code it kept running |
+| Native tests on this Mac, with one new check for looping | 15 video and recording checks and 26 calibration checks pass. The new check fails with the old code |
+| Smoke test, playing a camcorder clip with an en dash in its name | PASS |
+| New H.264 check, given an H.264 file, an MPEG-4 file and no file | Passes, stops and stops |
+
 Not tested: Windows, a real webcam on Linux, the last two changes to `StarVideoFFmpeg.cpp` on Linux, any of the new code inside Unreal on Linux, and a recording larger than 4096x2304.
 
 ### Proof for macOS 0.1.1
 
-Run on this Mac on an unzipped copy of `StarSpace-0.1.1-macos-arm64.zip`, SHA-256 `5133f37a70f108497b887f2cb81c00ad0baba5c902b553013020da108c014609`, outside this checkout.
+The file is `StarSpace-0.1.1-macos-arm64.zip`, SHA-256 `477115064e54ab6ef60382486b38d1de3275a581ac7b99475f64ec8a9c8f8e0d`, built after the review. Checks ran on this Mac on an unzipped copy outside this checkout.
 
-| Check, 2026-12-22 | Result |
+| Check on this file, 2026-12-23 | Result |
+|---|---|
+| Path check, FFmpeg libraries and native tests in `scripts/package-mac.sh` | Pass |
+| Smoke test, default path and `-sm5`, both with `-RenderOffScreen` | PASS. Every FFmpeg seen running was the one in `Contents/Helpers` |
+| Recordings from both runs | H.264, 30 fps, and all frames decode |
+| Camcorder clip with an en dash in its name, `-sm5` run | Plays and loops |
+| Signature after `unzip`, and after running | Valid |
+
+The screen was locked during these runs, and then the app waits forever for its window. So `scripts/package-mac.sh` stopped at the smoke test. The same app passed it with `-RenderOffScreen`, and the last lines of the script were run by hand. **This file has not been tested with a window on screen.** The same code was, in the editor build.
+
+These ran on the file from the day before, which differs only in how videos loop.
+
+| Check on the earlier file, 2026-12-22 | Result |
 |---|---|
 | Path check on the 0.1.0 app | Names only `/opt/homebrew`, twice, in the main program |
 | Path check on 0.1.1, and once on its unpacked `.pak` and `.ucas` files | Nothing found |
 | Native tests with the FFmpeg inside the app | Pass |
-| Smoke test, default path | PASS. Every FFmpeg seen running was the one in `Contents/Helpers` |
-| Smoke test with `-sm5`, no Homebrew in `PATH`, and macOS told to refuse Homebrew files and every program outside the app | PASS |
+| Smoke test in a window, default path | PASS. Every FFmpeg seen running was the one in `Contents/Helpers` |
+| Smoke test in a window with `-sm5`, no Homebrew in `PATH`, and macOS told to refuse Homebrew files and every program outside the app | PASS |
 | Recordings from both runs | H.264, 30 fps, and all frames decode |
 | Libraries used by `ffmpeg` and `ffprobe` | macOS only |
 | Signature after `unzip` | Valid. The 0.1.0 way of zipping broke it for people who use `unzip` |
@@ -178,4 +202,4 @@ Unreal has no licence text for Apple's `libmetalirconverter.dylib`, which is in 
 
 Not tested: a copy downloaded with a browser, another Mac, a real M1, macOS 14 to 26, the camera in this build, a real projector, and a long run.
 
-Next: publish 0.1.1 as a pre-release and have Sam try the download.
+Next: run the smoke test in a window with the screen unlocked, publish 0.1.1 as a pre-release and have Sam try the download.

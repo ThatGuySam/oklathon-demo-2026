@@ -75,9 +75,9 @@ Drag the panel itself to move it out of the way in the preview and projector vie
 
 ## Video and logo
 
-- **Video:** press **V** and choose a file. It loops, is fitted inside a 1920x1080 frame and has no sound. Frame rates above 60 are reduced to 60. The current picture stays up until the first frame is ready.
+- **Video:** press **V** and choose a file. It loops, is fitted inside a 1920x1080 frame and has no sound. Frame rates above 60 are reduced to 60. MP4 and MOV files loop without a gap. Camcorder, MPEG, AVI and WMV files start again at each loop, which can cause a very short pause. The current picture stays up until the first frame is ready.
 - **Logo:** press **L** and choose a PNG or JPEG. A PNG with transparency keeps it. Place it with the **Logo X**, **Logo Y** and **Logo size** sliders.
-- **Start with content:** `./Launch.command -StarVideo=/path/to/show.mp4 -StarLogo=/path/to/logo.png`
+- **Start with content:** `./Launch.command -StarVideo=/path/to/show.mp4 -StarLogo=/path/to/logo.png`. Neither path may contain an en dash (–), because Unreal refuses to start with one. Rename the file, or open it with **V** or **L**.
 
 Both views use the same picture, so the content and logo placement match when you switch.
 
@@ -104,7 +104,7 @@ If calibration fails, the previous corners stay in place. Camera frames stay in 
 
 ## Record
 
-Press **R** in the preview or projector view. The controls disappear before capture starts. Capture begins about a third of a second later, when the video encoder is ready. Press **R** again to stop. If you stop before capture begins, nothing is saved. Files are silent H.264 MP4 at 30 fps and the size of the window, saved in `Saved/Movies`. Windows larger than 4096x2304 are scaled down to fit. If H.264 does not work, the file is MPEG-4 instead and the app says "in a basic format". Some browsers cannot play those. Resizing the window ends the recording. `Saved` is not in Git, so copy out anything you want to keep.
+Press **R** in the preview or projector view. The controls disappear, and capture begins about two seconds after you press **R**. Press **R** again to stop. If you stop before capture begins, nothing is saved. Files are silent H.264 MP4 at 30 fps and the size of the window, saved in `Saved/Movies`. Windows larger than 4096x2304 are scaled down to fit. If H.264 does not work, the file is MPEG-4 instead and the app says "in a basic format". Some browsers cannot play those. Resizing the window ends the recording. `Saved` is not in Git, so copy out anything you want to keep.
 
 ## System requirements
 
