@@ -1,7 +1,7 @@
 import {
   BackSide, BufferGeometry, CanvasTexture, Color, DepthTexture, DoubleSide, Float32BufferAttribute, FloatType, FrontSide, HalfFloatType, LinearFilter,
-  LinearMipmapLinearFilter, LineBasicMaterial, LineSegments, Matrix4, Mesh, MeshBasicMaterial, NoColorSpace, OrthographicCamera,
-  PerspectiveCamera, Scene, ShaderMaterial, SphereGeometry, UnsignedIntType, Vector2, Vector3, Vector4, WebGLRenderTarget, WebGLRenderer,
+  LinearMipmapLinearFilter, LineBasicMaterial, LineSegments, Matrix4, Mesh, MeshBasicMaterial, NearestFilter, NoColorSpace, OrthographicCamera,
+  PerspectiveCamera, PlaneGeometry, SRGBColorSpace, Scene, ShaderMaterial, SphereGeometry, UnsignedIntType, Vector2, Vector3, Vector4, WebGLRenderTarget, WebGLRenderer,
 } from "three";
 import type { IUniform } from "three";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
@@ -31,6 +31,8 @@ export interface StudioScene {
   render(timeMs: number): void;
   /** Numbers to print over the heat map, in CSS pixels. Empty when no overlay is on. */
   labels(): WallLabel[];
+  /** Call after a graphics reset. Draws the shadow maps again, which nothing else would do until a projector moves. */
+  restore(settings: Settings): void;
   /** Average light on a bare wall as the graphics card draws it, in lux, to check against the light module. */
   measure(wall: Wall): { ambient: number; white: number; black: number };
   /** Off in projection mode, so a bumped mouse cannot turn the view. */
@@ -55,6 +57,8 @@ const VIEWS: Record<ViewName, { eye: Vec3; look: Vec3 }> = {
 
 const NEAR = 1, FAR = 200;
 const MAX = 3;
+/** Metres from the viewer within which projector bodies are not drawn. */
+const CLEAR = 12;
 
 interface Active { beam: Beam; black: number; setup: Settings["projectors"][number] }
 
@@ -62,7 +66,7 @@ export function createScene(options: { canvas: HTMLCanvasElement; front: HTMLCan
   const { canvas } = options;
   let renderer: WebGLRenderer;
   try {
-    renderer = new WebGLRenderer({ canvas, antialias: true, powerPreference: "high-performance" });
+    renderer = new WebGLRenderer({ canvas, antialias: false, powerPreference: "high-performance" });
   } catch {
     throw new Error("This computer cannot draw 3D pictures. Update the graphics driver, or use another computer.");
   }
@@ -93,6 +97,18 @@ export function createScene(options: { canvas: HTMLCanvasElement; front: HTMLCan
   const reflection = new WebGLRenderTarget(960, 540, {
     type: HalfFloatType, generateMipmaps: true, minFilter: LinearMipmapLinearFilter, magFilter: LinearFilter,
   });
+
+  // NVIDIA's OpenGL driver now and then left whole walls out of a canvas that smooths its own edges. So the view is smoothed
+  // in this separate picture and then copied over. scripts/proof.ts watches hundreds of frames for the fault.
+  const smooth = new WebGLRenderTarget(1, 1, { samples: 4, minFilter: NearestFilter, magFilter: NearestFilter });
+  const copyScene = new Scene(), copyCamera = new OrthographicCamera(-1, 1, 1, -1, 0, 1);
+  const copy = new Mesh(new PlaneGeometry(2, 2), new ShaderMaterial({
+    uniforms: { from: { value: smooth.texture } }, depthTest: false, depthWrite: false,
+    vertexShader: "void main() { gl_Position = vec4(position.xy, 0.0, 1.0); }",
+    fragmentShader: "uniform sampler2D from; void main() { gl_FragColor = vec4(texelFetch(from, ivec2(gl_FragCoord.xy), 0).rgb, 1.0); }",
+  }));
+  copy.frustumCulled = false;
+  copyScene.add(copy);
 
   const vectors = () => Array.from({ length: MAX }, () => new Vector3());
   const u = {
@@ -260,7 +276,8 @@ export function createScene(options: { canvas: HTMLCanvasElement; front: HTMLCan
         body.box([px - 0.03, GROUND, pz - 0.03], [px + 0.03, y - 0.32, pz + 0.03]);
       }
 
-      const tint = new Color(PROJECTOR_COLOURS[i % PROJECTOR_COLOURS.length]);
+      // Read back as screen values, because the picture they are drawn into is copied to the screen as it is.
+      const tint = new Color(PROJECTOR_COLOURS[i % PROJECTOR_COLOURS.length]).getRGB({ r: 0, g: 0, b: 0 }, SRGBColorSpace);
       // A bright lens in the panel's colour, so a small black box can be found from far away.
       const lens = turned ? [[x - 0.14, y - 0.35, z - 0.35], [x - 0.04, y + 0.35, z + 0.35]] : [[x - 0.35, y - 0.35, z - 0.14], [x + 0.35, y + 0.35, z - 0.04]];
       glass.box(lens[0] as Vec3, lens[1] as Vec3);
@@ -355,6 +372,7 @@ export function createScene(options: { canvas: HTMLCanvasElement; front: HTMLCan
     stats.pixelRatio = ratio;
     renderer.setPixelRatio(ratio);
     renderer.setSize(width, height, false);
+    smooth.setSize(canvas.width, canvas.height);
     camera.aspect = width / height;
     // Hold the width of the view, so the building fits whatever shape the window has.
     camera.fov = Math.min(75, Math.max(28, (2 * Math.atan(0.605 / camera.aspect) * 180) / Math.PI));
@@ -409,10 +427,15 @@ export function createScene(options: { canvas: HTMLCanvasElement; front: HTMLCan
     last = timeMs;
     u.uExposure.value *= (target.ground / u.uExposure.value) ** blend;
     u.uSkyExposure.value *= (target.sky / u.uSkyExposure.value) ** blend;
+    // A projector right in front of the viewer would hide the picture, as the middle one of three does from the front.
+    bodies.visible = active.every(({ beam: b }) => camera.position.distanceTo(new Vector3(...b.position)) > CLEAR);
     if (u.uWet.value > 0) drawReflection();
     dome.position.copy(camera.position);
     throws.visible = lenses.visible = showThrows;
+    renderer.setRenderTarget(smooth);
     renderer.render(scene, camera);
+    renderer.setRenderTarget(null);
+    renderer.render(copyScene, copyCamera);
     stats.ms = performance.now() - started;
     watchSpeed(timeMs);
   }
@@ -473,6 +496,10 @@ export function createScene(options: { canvas: HTMLCanvasElement; front: HTMLCan
 
   return {
     update,
+    restore(settings) {
+      shadowKey = sunKey = "";
+      update(settings);
+    },
     setOverlay(next) {
       overlay = next;
       u.uHeat.value = next === "lux" ? 1 : next === "contrast" ? 2 : 0;
@@ -494,7 +521,7 @@ export function createScene(options: { canvas: HTMLCanvasElement; front: HTMLCan
     stats,
     dispose() {
       controls.dispose();
-      for (const t of [...shadows, sunShadow, reflection]) t.dispose();
+      for (const t of [...shadows, sunShadow, reflection, smooth]) t.dispose();
       renderer.dispose();
     },
   };

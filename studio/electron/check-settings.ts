@@ -1,4 +1,7 @@
 import { posix, win32 } from "node:path";
+import { defaultSite } from "../src/light/site";
+import { localToUtc } from "../src/light/time";
+import { resolveSpec } from "../src/projectors";
 import type {
   Conditions,
   ProjectorSetup,
@@ -7,7 +10,11 @@ import type {
   TrackingSetup,
 } from "../src/shared/types";
 
-export type Checked = { ok: true; settings: Settings } | { ok: false; errors: string[] };
+/**
+ * `settings` comes with the errors when the file has the right shape but the simulator refuses a value in it, such as a
+ * model that does not exist. The panel may save that, because a half-typed number must not cut off the running show.
+ */
+export type Checked = { ok: true; settings: Settings } | { ok: false; errors: string[]; settings?: Settings };
 
 type Check = (value: unknown, at: string, errors: string[]) => void;
 
@@ -23,6 +30,9 @@ const number = (min: number, max: number, whole = false): Check => (value, at, e
     errors.push(`${at} must be from ${min} to ${max}, not ${value}`);
   }
 };
+
+/** The simulator has the limits for these, so that there is one set of them. */
+const anyNumber = number(-Number.MAX_VALUE, Number.MAX_VALUE);
 
 const yesNo: Check = (value, at, errors) => {
   if (typeof value !== "boolean") errors.push(`${at} must be true or false, not ${show(value)}`);
@@ -92,20 +102,20 @@ const specFields: Record<keyof ProjectorSpec, Check> = {
   id: anyText,
   brand: anyText,
   model: anyText,
-  lumens: number(1, 200_000),
+  lumens: anyNumber,
   lumensBasis: oneOf("ANSI", "ISO 21118", "centre", "unstated", "user"),
-  width: number(1, 16_384, true),
-  height: number(1, 16_384, true),
-  contrast: orNull(number(1, 100_000_000)),
+  width: anyNumber,
+  height: anyNumber,
+  contrast: orNull(anyNumber),
   light: oneOf("laser", "lamp", "led", "unknown"),
-  throwMin: number(0.05, 50),
-  throwMax: number(0.05, 50),
-  shiftV: number(-5, 5),
-  shiftH: number(-5, 5),
+  throwMin: anyNumber,
+  throwMax: anyNumber,
+  shiftV: anyNumber,
+  shiftH: anyNumber,
   outdoorRated: yesNo,
-  noiseDb: orNull(number(0, 200)),
-  watts: orNull(number(0, 100_000)),
-  weightKg: orNull(number(0, 10_000)),
+  noiseDb: orNull(anyNumber),
+  watts: orNull(anyNumber),
+  weightKg: orNull(anyNumber),
   sources: list(object({ url: anyText, read: anyText }), 0, 100),
   notes: anyText,
 };
@@ -179,7 +189,25 @@ export function checkSettings(value: unknown): Checked {
     seen.add(projector.id);
     if (projector.slice[0] >= projector.slice[1]) errors.push(`${at}.slice must start before it ends`);
   });
-  return errors.length > 0 ? { ok: false, errors } : { ok: true, settings };
+  if (errors.length > 0) return { ok: false, errors };
+  const refused = refusals(settings);
+  return refused.length > 0 ? { ok: false, errors: refused, settings } : { ok: true, settings };
+}
+
+/** What the simulator says about values that have the right shape. It is the same code that draws the preview. */
+function refusals(settings: Settings): string[] {
+  const errors: string[] = [];
+  const attempt = (at: string, action: () => unknown) => {
+    try {
+      action();
+    } catch (error) {
+      errors.push(`${at}: ${(error as Error).message.replace(/\.$/, "")}`);
+    }
+  };
+  settings.projectors.forEach((projector, index) => attempt(`projectors.${index}`, () => resolveSpec(projector)));
+  const { date, time } = settings.conditions;
+  attempt("conditions.time", () => localToUtc(date, time, defaultSite.timezone));
+  return errors;
 }
 
 export function parseSettings(text: string): Checked {

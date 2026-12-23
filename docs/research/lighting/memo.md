@@ -60,6 +60,14 @@ As a cross-check, Barco gives 10 to 300 lux on the surface for building mapping.
 
 South, checked again on 2026-12-22. The south edge of [OpenStreetMap way 551559745](https://www.openstreetmap.org/way/551559745) runs from 35.4667549, -97.5323932 to 35.4667566, -97.5320750. That is 28.9 m along and 0.19 m north, so the wall faces 179.6 degrees. The app uses 180. © OpenStreetMap contributors, ODbL.
 
+## Sunlit ground before sunset
+
+Sunny ground also lights the wall. The building and its canopy shade a strip of ground beside the front wall, and the strip grows as the sun drops behind it. The app works out that strip, so only the ground past it adds sunlight. At 19:00 on April 17 the shade reaches about 5 m out and the wall gets about 3,200 lux. This is geometry for an endless building, not a measurement. The rating is "washed out" either way, and the effect ends at sunset.
+
+## What the rating covers
+
+The rating is for the faintest part of the picture, not an average. The app names any part of the wall with no picture, and any part that is much fainter than the rest.
+
 ## What the model leaves out
 
 - **Uneven sky.** The west stays brighter after sunset. The app spreads that light evenly.

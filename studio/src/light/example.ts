@@ -37,6 +37,9 @@ export const exampleConditions: Conditions = {
 /** Shares of rated light that reach the wall in a good-colour mode. Assumptions, from facts.md section 6. */
 export const LIGHT_SHARE = { newerLaser: 0.65, usedLamp: 0.5 } as const;
 
+/** The share to start from for a kind of light source. */
+export const usualShare = (spec: Pick<ProjectorSpec, "light">): number => (spec.light === "lamp" ? LIGHT_SHARE.usedLamp : LIGHT_SHARE.newerLaser);
+
 /** Projectors side by side on the front wall, each as close as its lens allows while its image still covers its slice and the wall height. */
 export function rowOf(spec: ProjectorSpec, count: number, lightLoss: number): Projector[] {
   const { width, pictureHeight } = defaultSite.walls.front;

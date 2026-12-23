@@ -1,7 +1,9 @@
 import { expect, test } from "bun:test";
 import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { join, resolve } from "node:path";
+import { projectors, resolveSpec } from "../src/projectors";
 import { checkMedia } from "../../scripts/studio/fetch-media";
+import { bestOf, readOutcome, waysToStart, worstOf } from "../../scripts/studio/outcome";
 import { type Packument, pickVersion } from "../../scripts/studio/pin-deps";
 import { checkSettings } from "./check-settings";
 import { runCli, setAt } from "./cli";
@@ -28,11 +30,47 @@ test("mistakes are named by path", () => {
     ["conditions.time", "24:00"],
     ["show.source", "https://example.com/show.mp4"],
     ["view.mode", "party"],
+    // These have the right shape, but the simulator refuses them.
+    ["projectors.0.spec", "panasonic-pt-rz21"],
+    ["projectors.0.custom.throwMin", "3"],
+    ["projectors.0.custom.throwMax", "31"],
+    ["projectors.0.custom.shiftV", "-0.5"],
+    ["projectors.0.custom.lumens", "0"],
+    ["projectors.0.custom.width", "1920.5"],
   ];
   for (const [path, value] of cases) expect(errorsFor(path, value).length).toBeGreaterThan(0);
   expect(errorsFor("projectors.0.custom.lumen", "12000")).toEqual([
     "projectors.0.custom.lumen is not a known setting",
   ]);
+});
+
+test("a time that the clocks skip is refused", () => {
+  const settings = sampleSettings();
+  Object.assign(settings.conditions, { date: "2027-03-14", time: "02:30" });
+  const result = checkSettings(settings);
+  expect(result.ok).toBe(false);
+  expect(result.ok ? [] : result.errors).toEqual([
+    "conditions.time: 02:30 does not exist on 2027-03-14. The clocks skip that hour",
+  ]);
+  settings.conditions.time = "03:30";
+  expect(checkSettings(settings).ok).toBe(true);
+});
+
+test("the check and the simulator agree about every model and about random numbers", () => {
+  for (const { id } of projectors) expect(errorsFor("projectors.0.spec", id)).toEqual([]);
+  let seed = 46;
+  const random = () => (seed = (Math.imul(seed, 1_103_515_245) + 12_345) >>> 0) / 2 ** 32;
+  for (let round = 0; round < 2000; round++) {
+    const settings = sampleSettings();
+    const setup = settings.projectors[0]!;
+    setup.custom = {
+      throwMin: random() * 40, throwMax: random() * 40, shiftV: random() * 5 - 1, lumens: random() * 300_000,
+      noiseDb: random() < 0.5 ? null : random() * 200,
+    };
+    let refused = false;
+    try { resolveSpec(setup); } catch { refused = true; }
+    expect(checkSettings(settings).ok).toBe(!refused);
+  }
 });
 
 test("set reads values the way a person means them", () => {
@@ -66,12 +104,54 @@ test("the command line prints, sets and refuses", async () => {
     const before = await readFile(file, "utf8");
     expect(await cli("set", "conditions.wallReflectance", "4")).toBe(1);
     expect(await readFile(file, "utf8")).toBe(before);
+    expect(await cli("set", "projectors.0.spec", "panasonic-pt-rz21")).toBe(1);
+    expect(output.at(-1)).toContain("No projector has the id");
+    expect(await readFile(file, "utf8")).toBe(before);
+
+    // Someone else left two mistakes in the file. It can still be read, and put right one value at a time.
+    const broken = sampleSettings();
+    broken.projectors[0]!.custom = { throwMin: 3, throwMax: 1 };
+    broken.projectors[1]!.spec = "nothing";
+    await writeFile(file, JSON.stringify(broken));
+    expect(await cli("validate")).toBe(1);
+    expect(await cli("print", "projectors.1.spec")).toBe(0);
+    expect(await cli("set", "projectors.1.spec", "custom")).toBe(1);
+    expect(output.at(-1)).toContain("was saved, but");
+    expect(await cli("set", "projectors.0.custom.throwMax", "4")).toBe(0);
+    expect(await cli("validate")).toBe(0);
     expect(await cli("displays")).toBe(1);
     expect(await cli("dance")).toBe(2);
     expect(await runCli(["--settings", join(folder, "none.json"), "print"], io)).toBe(1);
   } finally {
     await rm(folder, { recursive: true, force: true });
   }
+});
+
+test("a package only counts as passed when the app says so, and no graphics is never a pass", () => {
+  expect(readOutcome(0, { outcome: "passed" })).toBe("passed");
+  expect(readOutcome(3, { outcome: "not tested" })).toBe("not tested");
+  for (const [code, report] of [
+    [0, null], [0, { outcome: "not tested" }], [0, { outcome: "failed" }], [1, { outcome: "passed" }], [3, null], [0, { passed: true }],
+  ] as const) expect(readOutcome(code, report)).toBe("failed");
+
+  expect(waysToStart(["--a", "--b", "--or", "--c"])).toEqual([["--a", "--b"], ["--c"]]);
+  expect(waysToStart(["--or", "--c"])).toEqual([[], ["--c"]]);
+  expect(bestOf(["not tested", "failed", "passed"])).toBe("passed");
+  expect(bestOf(["not tested", "failed"])).toBe("failed");
+  expect(bestOf(["not tested", "not tested"])).toBe("not tested");
+  expect(bestOf([])).toBe("failed");
+  expect(worstOf(["passed", "not tested"])).toBe("not tested");
+  expect(worstOf(["not tested", "failed"])).toBe("failed");
+  expect(worstOf(["passed", "passed"])).toBe("passed");
+});
+
+test("the workflow uploads the packages before it starts them, and cannot publish a release", async () => {
+  const text = await readFile(join(import.meta.dir, "../../.github/workflows/studio.yml"), "utf8");
+  const upload = text.indexOf("- name: Upload packages");
+  expect(upload).toBeGreaterThan(0);
+  expect(text.indexOf("scripts/studio/smoke.ts studio/release")).toBeGreaterThan(upload);
+  expect(text).toContain("permissions:\n  contents: read\n");
+  expect(text).not.toMatch(/: write|gh release|action-gh-release|--publish (?!never)/);
 });
 
 test("app options", () => {

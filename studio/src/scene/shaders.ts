@@ -267,8 +267,12 @@ void main() {
   }
   float open = openSky(p, n);
   float level = uSkyLux + uSunLux * max(uSunDir.y, 0.0);
-  // A wall that faces away from the sun looks at ground in the building's own shadow, as in src/light/ambient.ts.
-  float ahead = abs(n.y) > 0.5 || dot(n.xz, uSunDir.xz) > 0.0 ? level : uSkyLux;
+  // Ground close to a wall can be in the building's own shadow, as in shadowReach() and sunlitGroundShare() in src/light/ambient.ts.
+  float ahead = level;
+  if (abs(n.y) <= 0.5 && uSunDir.y > 0.0) {
+    float reach = max(0.0, (n.z > 0.5 ? CANOPY : 0.0) - PICTURE_H * dot(n.xz, uSunDir.xz) / uSunDir.y), height = max(p.y, 0.05);
+    ahead = uSkyLux + uSunLux * uSunDir.y * height / sqrt(height * height + reach * reach);
+  }
   float bounce = uGroundRho * ahead * (0.5 - 0.5 * n.y);
   float moon = uMoonLux * max(dot(n, uMoonDir), 0.0);
   float street = uStreet * (n.y < -0.5 ? 0.12 : n.y > 0.5 ? 1.0 : (n.z > 0.5 || n.x > 0.5) ? 1.0 : 0.55);

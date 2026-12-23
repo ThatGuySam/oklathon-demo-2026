@@ -1,7 +1,7 @@
 import "../ui/style.css";
 import { cornerHandles } from "../ui/corners";
 import { FULL_FRAME, roundCorners } from "./defaults";
-import { onFrame, type FrameMessage } from "./link";
+import { liveMessage, onFrame, sendReport, type FrameMessage } from "./link";
 import { Picture } from "./picture";
 import { Store } from "./store";
 import { Warp } from "./warp";
@@ -14,12 +14,27 @@ const canvas = document.querySelector<HTMLCanvasElement>("#output")!;
 const box = document.querySelector<HTMLElement>("#corners")!;
 const help = document.querySelector<HTMLElement>("#help")!;
 const picture = new Picture();
-const warp = new Warp(canvas);
+const warp = new Warp(canvas, (state) => {
+  // The reset also emptied the canvases that the picture is drawn on.
+  if (state === "back") picture.redraw();
+  refillUntil = performance.now() + 1000;
+  report(state);
+});
 
 const setup = () => store.current.projectors.find((p) => p.id === id) ?? (id ? undefined : store.current.projectors[0]);
 let latest: FrameMessage | null = null;
+let received = -Infinity;
 let editing = false;
 let stale = true;
+/** For a moment after a graphics reset every frame is sent again, because the picture's own canvas also needs to recover. */
+let refillUntil = -Infinity;
+
+function report(state: "lost" | "back"): void {
+  const mine = setup();
+  if (mine) sendReport({ projectorId: mine.id, picture: state });
+}
+// Repeated, so a control window that opens or restarts in the meantime also hears it.
+setInterval(() => { if (warp.lost) report("lost"); }, 2000);
 
 const handles = cornerHandles({
   box,
@@ -53,6 +68,7 @@ picture.apply(store.current);
 
 onFrame((message) => {
   latest = message;
+  received = performance.now();
   follow(message);
 });
 
@@ -103,14 +119,17 @@ function frame(now: number): void {
     help.textContent = "This projector is no longer in the settings. Close this window.";
     return;
   }
+  warp.check();
+  if (warp.lost) return;
   const east = mine.wall === "east";
   const drawn = picture.draw(
     store.current,
-    { people: latest?.people ?? [], play: latest?.play ?? null, timeMs: now, flash: latest?.flash ?? null },
+    { ...liveMessage(latest, received, performance.now()), timeMs: now },
     east,
   );
-  if (drawn) warp.upload(east ? picture.east : picture.front);
-  if (drawn || stale) warp.draw(mine);
+  const refill = performance.now() < refillUntil;
+  if (drawn || refill) warp.upload(east ? picture.east : picture.front);
+  if (drawn || refill || stale) warp.draw(mine);
   stale = false;
   document.documentElement.dataset.ready = "1";
 }

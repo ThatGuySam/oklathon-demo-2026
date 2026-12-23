@@ -150,3 +150,54 @@ test("the app cannot save bad settings", async () => {
   await expect(store.save({ ...sampleSettings(), projectors: [] })).rejects.toThrow("projectors");
   expect(store.current).toBeNull();
 });
+
+const halfTyped = (streetLux = 1): Settings => {
+  const settings = withLux(streetLux);
+  settings.projectors[0]!.custom!.throwMin = 9;
+  return settings;
+};
+
+test("an outside edit that the simulator refuses does not reach the show", async () => {
+  await put(withLux(1));
+  await store.load();
+  store.watch();
+  await put(halfTyped(5));
+  await within(() => store.problem !== null);
+  expect(store.problem).toContain("projectors.0");
+  expect(store.typedHere).toBe(false);
+  expect(lux()).toBe(1);
+  expect(changes).toEqual([]);
+});
+
+test("a half-typed number in the panel is saved and reported, and later changes still reach the outputs", async () => {
+  await put(withLux(1));
+  await store.load();
+  store.watch();
+  await store.save(halfTyped(1), 1);
+  expect(store.problem).toContain("shortest throw ratio (9) is larger");
+  expect(store.typedHere).toBe(true);
+  await store.save(halfTyped(2), 1);
+  await store.save(halfTyped(3), 2);
+  expect(saves.map(({ settings }) => settings.conditions.streetLux)).toEqual([1, 2, 3]);
+  // The watcher must not take our own file for a bad edit.
+  await Bun.sleep(700);
+  expect(lux()).toBe(3);
+  expect(store.typedHere).toBe(true);
+  expect(await Bun.file(store.rejectedPath).exists()).toBe(false);
+  expect(JSON.parse(await readFile(store.lastGoodPath, "utf8"))).toEqual(withLux(1));
+
+  await store.save(withLux(4), 1);
+  expect(store.problem).toBeNull();
+  expect(store.typedHere).toBe(false);
+});
+
+test("closing the app on a half-typed number does not lose the other changes", async () => {
+  await put(withLux(1));
+  await store.load();
+  await store.save(halfTyped(7), 1);
+  await store.stop();
+  store = makeStore();
+  await store.load();
+  expect(lux()).toBe(7);
+  expect(store.problem).toContain("shortest throw ratio");
+});

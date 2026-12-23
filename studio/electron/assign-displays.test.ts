@@ -1,8 +1,7 @@
 import { describe, expect, test } from "bun:test";
-import type { DisplayInfo } from "../src/shared/types";
-import { type AssignInput, assignDisplays, findReturned } from "./assign-displays";
+import { type AssignInput, assignDisplays, findReturned, type PlacedDisplay } from "./assign-displays";
 
-const display = (id: number, label = `Display ${id}`, more: Partial<DisplayInfo> = {}): DisplayInfo => ({
+const display = (id: number, label = `Display ${id}`, more: Partial<PlacedDisplay> = {}): PlacedDisplay => ({
   id,
   label,
   width: 1920,
@@ -98,6 +97,17 @@ describe("assignDisplays", () => {
     expect(Object.values(result).sort()).toEqual([2, 3]);
   });
 
+  test("identical displays with new ids go by the place each projector had, or from left to right", () => {
+    const displays = [laptop, display(12, "Epson", { x: 3840 }), display(11, "Epson", { x: 1920 })];
+    const projectors = [projector("a", 5, "Epson"), projector("b", 6, "Epson")];
+    expect(assign({ projectors, displays })).toEqual({ a: 11, b: 12 });
+    const lastUsed = new Map([
+      ["a", display(5, "Epson", { x: 3840 })],
+      ["b", display(6, "Epson", { x: 1920 })],
+    ]);
+    expect(assign({ projectors, displays, lastUsed })).toEqual({ a: 12, b: 11 });
+  });
+
   test("running outputs do not move", () => {
     expect(
       assign({
@@ -147,16 +157,36 @@ describe("assignDisplays", () => {
 
 describe("findReturned", () => {
   const lost = display(5, "Epson");
+  const find = (missing: PlacedDisplay, displays: PlacedDisplay[], inUse = new Set<number>()) =>
+    findReturned([{ projectorId: "a", display: missing }], displays, inUse).get("a")?.id;
 
   test("finds the same display, by id or by name and size", () => {
-    expect(findReturned(lost, [laptop, lost], new Set())?.id).toBe(5);
-    expect(findReturned(lost, [laptop, display(9, "Epson")], new Set())?.id).toBe(9);
+    expect(find(lost, [laptop, lost])).toBe(5);
+    expect(find(lost, [laptop, display(9, "Epson")])).toBe(9);
   });
 
   test("waits instead of taking a different display", () => {
-    expect(findReturned(lost, [laptop, display(9, "Barco")], new Set())).toBeNull();
-    expect(findReturned(lost, [display(9, "Epson", { width: 1280 })], new Set())).toBeNull();
-    expect(findReturned(lost, [display(5, "Barco")], new Set())).toBeNull();
-    expect(findReturned(lost, [display(9, "Epson")], new Set([9]))).toBeNull();
+    expect(find(lost, [laptop, display(9, "Barco")])).toBeUndefined();
+    expect(find(lost, [display(9, "Epson", { width: 1280 })])).toBeUndefined();
+    expect(find(lost, [display(5, "Barco")])).toBeUndefined();
+    expect(find(lost, [display(9, "Epson")], new Set([9]))).toBeUndefined();
+  });
+
+  test("identical projectors keep their sides, whatever order they come back in", () => {
+    const missing = [
+      { projectorId: "left", display: display(5, "Epson", { x: 1920 }) },
+      { projectorId: "right", display: display(6, "Epson", { x: 3840 }) },
+    ];
+    const left = display(11, "Epson", { x: 1920 });
+    const right = display(12, "Epson", { x: 3840 });
+    for (const displays of [[right, left], [left, right]]) {
+      const found = findReturned(missing, displays, new Set());
+      expect([found.get("left")?.id, found.get("right")?.id]).toEqual([11, 12]);
+    }
+    // Only one is back, in the right-hand place.
+    expect([...findReturned(missing, [right], new Set()).keys()]).toEqual(["right"]);
+    // Both moved 100 pixels along. Their order still decides.
+    const moved = findReturned(missing, [display(12, "Epson", { x: 3940 }), display(11, "Epson", { x: 2020 })], new Set());
+    expect([moved.get("left")?.id, moved.get("right")?.id]).toEqual([11, 12]);
   });
 });

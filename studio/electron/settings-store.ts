@@ -58,6 +58,8 @@ const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b)
 interface Waiting {
   from: number;
   settings: Settings;
+  /** Values the simulator refuses. Empty when all is well. */
+  refused: string[];
   done: Promise<void>;
 }
 
@@ -65,11 +67,15 @@ interface Waiting {
 export class SettingsStore {
   current: Settings | null = null;
   problem: string | null = null;
+  /** The problem is a value typed in the panel, which already says so beside the box. */
+  typedHere = false;
   readonly lastGoodPath: string;
   readonly rejectedPath: string;
 
   /** The file text already dealt with, good or bad. Null means there was no file. */
   private knownText: string | null = null;
+  /** The file text these settings came from, so our own words are never kept as a rejected edit. */
+  private ownText: string | null = null;
   /** Bad or missing text seen once. It may be half written, so it is reported only if still there next time. */
   private suspect: { text: string | null } | null = null;
   private waiting: Waiting | null = null;
@@ -96,6 +102,13 @@ export class SettingsStore {
       if (result.ok) {
         this.current = result.settings;
         await writeAtomic(this.lastGoodPath, toText(result.settings));
+        return this.current;
+      }
+      if (result.settings) {
+        // Falling back would also drop everything else that changed since, such as projector corners set by hand.
+        this.current = result.settings;
+        this.ownText = text;
+        this.setProblem(`${result.errors.join(". ")}. The app opened the other settings. Fix this value to simulate it.`);
         return this.current;
       }
       const saved = await readText(this.lastGoodPath);
@@ -133,16 +146,20 @@ export class SettingsStore {
   /** Rejects when the settings are not valid. Saves that pile up from one window are joined into the newest. */
   save(value: unknown, from = 0): Promise<void> {
     const result = checkSettings(value);
-    if (!result.ok) return Promise.reject(new Error(`Settings not saved. ${result.errors.join(". ")}`));
+    const { settings } = result;
+    const refused = result.ok ? [] : result.errors;
+    // A number that is still being typed can be refused by the simulator. Turning the save away would leave the outputs
+    // without every later change, so it is saved and the status file says what is wrong.
+    if (!result.ok && !settings) return Promise.reject(new Error(`Settings not saved. ${result.errors.join(". ")}`));
     if (this.waiting?.from === from) {
-      this.waiting.settings = result.settings;
+      Object.assign(this.waiting, { settings, refused });
       return this.waiting.done;
     }
-    const entry: Waiting = { from, settings: result.settings, done: Promise.resolve() };
+    const entry: Waiting = { from, settings: settings as Settings, refused, done: Promise.resolve() };
     this.waiting = entry;
     entry.done = this.run(() => {
       if (this.waiting === entry) this.waiting = null;
-      return this.write(entry.settings, from);
+      return this.write(entry);
     });
     return entry.done;
   }
@@ -153,8 +170,9 @@ export class SettingsStore {
     return result;
   }
 
-  private setProblem(problem: string | null): void {
-    if (problem === this.problem) return;
+  private setProblem(problem: string | null, typedHere = false): void {
+    if (problem === this.problem && typedHere === this.typedHere) return;
+    this.typedHere = typedHere;
     this.problem = problem;
     this.listeners.onProblem(problem);
   }
@@ -194,7 +212,7 @@ export class SettingsStore {
     await writeAtomic(this.lastGoodPath, toText(settings));
   }
 
-  private async write(settings: Settings, from: number): Promise<void> {
+  private async write({ settings, from, refused }: Waiting): Promise<void> {
     const onDisk = await readText(this.path);
     if (onDisk !== null) {
       const outside = parseSettings(onDisk);
@@ -204,15 +222,16 @@ export class SettingsStore {
         return;
       }
       // Keep a broken hand edit so the person who typed it can still fix it.
-      if (!outside.ok) await writeAtomic(this.rejectedPath, onDisk);
+      if (!outside.ok && onDisk !== this.ownText) await writeAtomic(this.rejectedPath, onDisk);
     }
     const text = toText(settings);
     if (text !== onDisk) await writeAtomic(this.path, text);
     this.knownText = text;
+    this.ownText = text;
     this.suspect = null;
     this.current = settings;
-    this.setProblem(null);
+    this.setProblem(refused.length > 0 ? `${refused.join(". ")}. The simulator leaves this out until it is fixed.` : null, refused.length > 0);
     this.listeners.onSaved(settings, from);
-    await writeAtomic(this.lastGoodPath, text);
+    if (refused.length === 0) await writeAtomic(this.lastGoodPath, text);
   }
 }

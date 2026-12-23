@@ -70,23 +70,28 @@ h1 { font-size: 19px; font-weight: 700; letter-spacing: -0.01em; }
 h2 { font-size: 21px; font-weight: 700; letter-spacing: -0.015em; }
 h3 { display: flex; align-items: center; gap: 9px; font-size: 18px; }
 .panel section { display: grid; gap: 14px; padding: 24px 18px; border-top: 1px solid var(--line); }
-.result { --tone: var(--coral); position: sticky; top: 0; z-index: 2; padding: 14px 18px 16px; background: var(--night); border-block: 1px solid var(--line); box-shadow: inset 6px 0 var(--tone); }
+.status { position: sticky; top: 0; z-index: 2; background: var(--night); }
+.result { --tone: var(--coral); padding: 14px 18px 16px; background: var(--night); border-block: 1px solid var(--line); box-shadow: inset 6px 0 var(--tone); }
 .result[data-rating="usable"] { --tone: var(--sand); }
 .result[data-rating="good"], .result[data-rating="excellent"] { --tone: var(--wave); }
 .verdict.second { margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--line); }
 .verdict-wall { font-weight: 700; color: var(--soft); }
 .verdict-word { font-size: 32px; font-weight: 750; line-height: 1.1; letter-spacing: -0.025em; color: var(--tone); }
 .verdict.second .verdict-word { font-size: 21px; color: var(--text); }
-.verdict.second .result-text { display: none; }
+/* A dark or faint part always shows. Only the general advice is left out here. */
+.verdict.second .result-text:not(.warning) { display: none; }
 .result-text { margin-top: 5px; }
+.result-text.warning { color: var(--sand); font-weight: 600; }
 .result dl { display: grid; grid-template-columns: auto auto 1fr; gap: 20px; margin-top: 10px; }
 .result dt { font-size: 14px; color: var(--soft); }
 .result dd { font-weight: 700; font-variant-numeric: tabular-nums; }
 .note { font-size: 15px; color: var(--soft); }
 .note.source { overflow-wrap: anywhere; }
 .note.bad, .assumed { color: var(--sand); }
-.notice { margin: 14px 18px 0; padding: 12px 14px; border-radius: var(--round); border: 1px solid var(--sand); }
+.status:has(.notice:not([hidden])) { padding-bottom: 14px; border-bottom: 1px solid var(--line); }
+.notice { display: grid; gap: 8px; margin: 14px 18px 0; padding: 12px 14px; border-radius: var(--round); border: 1px solid var(--sand); }
 .problems { display: grid; gap: 6px; padding-left: 20px; font-size: 15px; color: var(--sand); }
+.by-hand { display: grid; gap: 12px; justify-items: start; }
 .problems:empty { display: none; }
 .card { display: grid; gap: 14px; padding: 16px; border-radius: 18px; corner-shape: squircle; background: var(--raised); }
 .dot { width: 14px; height: 14px; border-radius: 50%; corner-shape: round; }
@@ -105,6 +110,7 @@ button.quiet { padding: 0 13px; }
 .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(132px, 1fr)); gap: 12px; }
 input, select { font: inherit; color: var(--text); }
 select, input[type="number"], input[type="date"] { width: 100%; min-width: 0; height: var(--target); padding: 0 12px; border: 1px solid var(--edge); border-radius: 11px; corner-shape: squircle; background: var(--night); }
+.field-problem { font-size: 15px; color: var(--sand); }
 input[aria-invalid="true"] { border: 2px solid var(--coral); }
 .with-unit { position: relative; display: block; }
 .with-unit .unit { position: absolute; right: 12px; top: 50%; translate: 0 -50%; color: var(--soft); pointer-events: none; }

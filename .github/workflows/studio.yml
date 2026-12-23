@@ -78,7 +78,8 @@ jobs:
             runner: ubuntu-latest
             options: --linux --x64
     runs-on: ${{ matrix.runner }}
-    timeout-minutes: 60
+    # The Intel Mac may need four tries.
+    timeout-minutes: 120
     defaults:
       run:
         shell: bash
@@ -128,28 +129,7 @@ jobs:
           # shellcheck disable=SC2086
           bun run package $OPTIONS
 
-      # Ubuntu blocks the browser sandbox for apps outside the system folders. Allowing it keeps the sandbox on.
-      - name: Allow the app sandbox
-        if: runner.os == 'Linux'
-        run: sudo sysctl -e -w kernel.apparmor_restrict_unprivileged_userns=0
-
-      # Two made-up displays, so the outputs are placed the way they would be at a show.
-      - name: Start each package on Linux
-        if: runner.os == 'Linux'
-        run: >-
-          bun scripts/studio/smoke.ts studio/release smoke
-          --ozone-platform=headless --disable-gpu "--screen-info={1920x1080}{1920,0 1920x1080}"
-
-      # Not tried anywhere yet, so a failure here is shown but does not stop the packages.
-      - name: Start each package on Linux with X11
-        if: runner.os == 'Linux'
-        continue-on-error: true
-        run: xvfb-run -a -s "-screen 0 1920x1080x24" bun scripts/studio/smoke.ts studio/release smoke-x11
-
-      - name: Start each package
-        if: runner.os != 'Linux'
-        run: bun scripts/studio/smoke.ts studio/release smoke
-
+      # Before any self-test, so a slow runner or one with no graphics cannot hold the packages back.
       - name: Write checksums
         run: bun scripts/studio/checksums.ts studio/release
 
@@ -165,11 +145,61 @@ jobs:
             studio/release/SHA256SUMS
           if-no-files-found: error
 
+      # Ubuntu blocks the browser sandbox for apps outside the system folders. Allowing it keeps the sandbox on.
+      - name: Allow the app sandbox
+        if: runner.os == 'Linux'
+        run: sudo sysctl -e -w kernel.apparmor_restrict_unprivileged_userns=0
+
+      # smoke.ts ends with 0 when every package passed, 1 when one failed and 3 when this runner has no graphics to
+      # test with. It also writes the result on the run's summary page.
+      # Two made-up displays, so the outputs are placed the way they would be at a show.
+      - name: Start each package on Linux
+        id: linux
+        if: runner.os == 'Linux'
+        run: >-
+          bun scripts/studio/smoke.ts studio/release smoke
+          --ozone-platform=headless --disable-gpu "--screen-info={1920x1080}{1920,0 1920x1080}"
+
+      # The variables make this look like a Wayland desktop with no option passed. The app has to choose X11 by itself,
+      # because the Wayland display does not exist.
+      # The made-up X11 display has never passed here, so a failure is shown but does not stop the run.
+      - name: Start each package on Linux with X11
+        if: ${{ !cancelled() && runner.os == 'Linux' }}
+        continue-on-error: true
+        env:
+          WAYLAND_DISPLAY: wayland-none
+          XDG_SESSION_TYPE: wayland
+        run: xvfb-run -a -s "-screen 0 1920x1080x24" bun scripts/studio/smoke.ts studio/release smoke-x11 --disable-gpu
+
+      - name: Start each package
+        id: other
+        if: runner.os != 'Linux' && matrix.system != 'macos-x64'
+        run: bun scripts/studio/smoke.ts studio/release smoke
+
+      # GitHub's Intel Macs may have no graphics the app can use. This tries the normal way first, then other ways to
+      # draw. Only here may the job go on after "not tested". On the other runners that means something broke.
+      - name: Start the package on an Intel Mac
+        id: intel
+        if: matrix.system == 'macos-x64'
+        run: |
+          code=0
+          bun scripts/studio/smoke.ts studio/release smoke \
+            --or --use-angle=gl \
+            --or --use-angle=metal --ignore-gpu-blocklist \
+            --or --use-angle=swiftshader --enable-unsafe-swiftshader --disable-gpu-sandbox || code=$?
+          if [ "$code" -eq 3 ]; then exit 0; fi
+          exit "$code"
+
+      - name: NOT TESTED, this runner has no graphics
+        if: steps.intel.outputs.outcome == 'not-tested'
+        run: echo "The package was made and started, but nobody has seen it draw. Try it on a real Intel Mac."
+
       - name: Upload self-test pictures
-        if: always()
+        if: ${{ !cancelled() }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: self-test-${{ matrix.system }}
+          # The name ends in passed, failed or not-tested.
+          name: self-test-${{ matrix.system }}-${{ steps.linux.outputs.outcome || steps.other.outputs.outcome || steps.intel.outputs.outcome || 'failed' }}
           path: |
             smoke/reports/**/*.png
             smoke/reports/**/result.json

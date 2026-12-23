@@ -1,5 +1,10 @@
 # Body tracking tests
 
+- `Tease:` How well StarSpace Studio follows people, measured on real footage.
+- `Lede:` One person alone is followed well. The first person can lose their place when people overlap.
+- `Why it matters:` Kids will bunch up, so plan a clear spot for one player at a time.
+- `Go deeper:` [Webcam research](../research/webcam/memo.md).
+
 What was tested on 2026-12-22, how, and what does not work yet. Machine: 4-core Intel i5-6600K, GeForce GTX 1070, headless Chromium on Linux. Other jobs were running at the same time, so treat the speeds as low estimates.
 
 ## Model files
@@ -64,6 +69,13 @@ The processor figures come from a busy machine. The live tracker ran at about 14
 
 **Delay is not settled.** The last measurement gave 30 ms from a shown frame to its joints. Two earlier ones gave less than one detection takes, so they were wrong, and the skeleton is visibly behind fast arms in the test pictures. Measure it with a real camera and projector.
 
-## Run it again
+## Check it yourself
 
-`proof/` has the bench page, `run.ts` and `jobs.ts`. Build it with Vite, then run `run.ts` with a job file.
+**The test bench is not in this repository.** It was a page, a run script and hand-made clips on one computer. So the tables above are a record of what was seen, and they cannot be repeated from these files.
+
+What you can run, from `studio/`:
+
+- `bun test src/tracking` covers wall corners, following one person, the reporting block, and what happens when a camera is missing, unplugged or busy.
+- `bun scripts/fetch-models.ts`, then `bun run dev`, opens the app in a browser with body tracking. Turn on **Follow a person with a camera** and walk in front of it.
+
+Test again with the real camera and lighting before relying on these figures.

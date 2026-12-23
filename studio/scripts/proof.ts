@@ -1,6 +1,8 @@
 // Takes the proof screenshots from a finished build, prints the measured speed of each view, and compares the light the
-// graphics card draws with the light module. Exits with 1 when a page fails.
-// bun studio/scripts/proof.ts --dist studio/dist --out OUT_DIR --chrome /path/to/chromium [--only TEXT] [--angle NAME] [--uncapped] [--software]
+// graphics card draws with the light module. Then it watches many frames in a row for flicker, and crashes the graphics
+// process to see the pictures come back. Exits with 1 when a page or a check fails.
+// bun studio/scripts/proof.ts --dist studio/dist --out OUT_DIR --chrome /path/to/chromium [--only TEXT] [--frames N] [--angle NAME] [--uncapped] [--software]
+// --only takes part of a screenshot's name, or "flicker", "reset", "light" or "blend".
 import { mkdir, rm } from "node:fs/promises";
 import { join, normalize, resolve } from "node:path";
 import { wallLux } from "../src/light";
@@ -35,7 +37,7 @@ const many = (key: string, times: number): string[] => Array(times).fill(key);
 const inspect = (heading: string) => `(() => {
   document.querySelectorAll(".panel details").forEach((d) => { d.open = true; });
   const panel = document.querySelector(".panel"), top = [...panel.querySelectorAll("h2")].find((e) => e.textContent === ${JSON.stringify(heading)});
-  panel.scrollTop += top.getBoundingClientRect().top - document.querySelector(".result").getBoundingClientRect().bottom - 8;
+  panel.scrollTop += top.getBoundingClientRect().top - document.querySelector(".status").getBoundingClientRect().bottom - 8;
   const bad = [];
   if (panel.scrollWidth > panel.clientWidth) bad.push("panel scrolls sideways");
   for (const e of document.querySelectorAll("button, input, select, label, p, dd, h1, h2, h3, legend, summary, .segments span, .mark")) {
@@ -61,7 +63,10 @@ const tryPicker = `(async () => {
   const note = async (what) => { await pause(); said.push("\\n    " + what + ": " + [...document.querySelectorAll(".verdict")].map((v) => v.innerText.replace(/\\s+/g, " ")).join(" | ") + [...document.querySelectorAll(".problems li")].map((e) => " [" + e.textContent + "]").join("")); };
   const type = (key, value) => { const e = find(key); e.value = value; e.dispatchEvent(new Event("input", { bubbles: true })); };
   await note("two, as opened");
-  for (const n of ["1", "3", "2"]) { find("count." + n).click(); await note("count " + n + ", " + document.querySelectorAll(".card").length + " cards"); }
+  for (const n of ["1", "3", "2"]) {
+    find("count." + n).click(); await note("count " + n + ", " + document.querySelectorAll(".card").length + " cards");
+    if (n === "3") { find("layout.side").click(); await note("two front, one side"); }
+  }
   const model = find("projector-1.spec");
   said.push("\\n    models to choose from: " + (model.options.length - 1) + " and " + model.options[model.options.length - 1].text);
   let odd = 0;
@@ -78,11 +83,47 @@ const tryPicker = `(async () => {
   return said.join("");
 })()`;
 
+/** Puts the panel in states that once gave a wrong or missing message, and reads what it says now. */
+const checkWords = `(async () => {
+  const find = (key) => document.querySelector('[data-key="' + key + '"]'), pause = () => new Promise((r) => setTimeout(r, 300)), bad = [];
+  const type = async (key, value) => { const e = find(key); e.value = value; e.dispatchEvent(new Event("input", { bubbles: true })); await pause(); };
+  const says = (where, wanted, not) => {
+    const text = document.querySelector(where).innerText.replace(/\\s+/g, " ");
+    if (!text.includes(wanted) || (not && text.includes(not))) bad.push("wanted '" + wanted + "' in: " + text);
+  };
+  document.querySelectorAll(".panel details").forEach((d) => { d.open = true; });
+  find("projector-2.enabled").click(); await pause();
+  says(".result", "The right half of the wall has no picture."); says(".result", "Partly dark");
+  find("projector-1.enabled").click(); await pause();
+  says(".result", "Every projector is off.");
+  find("projector-1.enabled").click(); await pause();
+  await type("projector-1.throwMin", 9);
+  says(".result", "Projector 1 is on but cannot be used. The shortest throw ratio (9) is larger than the longest", "Every projector is off");
+  await type("projector-1.throwMin", 1.67);
+  find("projector-2.enabled").click(); await pause();
+  await type("projector-2.lumens", 3000);
+  says(".result", "The picture is faintest on the right half of the wall");
+  await type("projector-2.lumens", 500000);
+  const box = find("projector-2.lumens").closest(".field").querySelector(".field-problem");
+  if (box.hidden || box.innerText !== "Use a number from 1 to 200,000. Still using 3,000.") bad.push("range message: " + box.innerText);
+  await type("projector-2.lumens", 20000);
+  if (!box.hidden) bad.push("the range message stayed");
+  await type("projector-2.width", 1920.5);
+  if (!/whole number from 320 to 16,384/.test(find("projector-2.width").closest(".field").innerText)) bad.push("no message for half a pixel");
+  find("lamps").click(); await pause();
+  says(".result", "Turn off the canopy lamps first.");
+  find("mode.wall").click(); await pause(); find("mark").click(); await pause();
+  says(".notice", "Turn on the camera first.");
+  return bad.length ? "PROBLEM " + bad.join("; ") : "every message is right";
+})()`;
+
 const everything: Shot[] = [
   ...["14:00", "18:00", "19:30", "20:15", "20:45", "22:00"].map((time, i): Shot => ({ name: `0${i + 1}-two-${time.replace(":", "")}`, page: at(time) })),
   { name: "07-one-2200", page: at("22:00", "&count=1") },
-  { name: "08-three-2200-corner", page: at("22:00", "&count=3&camera=corner") },
+  { name: "08-three-2200-front", page: at("22:00", "&count=3") },
+  { name: "08-three-2200-corner", page: at("22:00", "&count=3&layout=side&camera=corner") },
   { name: "09-three-2200-overview", page: at("22:00", "&count=3&camera=overview&beams") },
+  { name: "09-three-2200-overview-side", page: at("22:00", "&count=3&layout=side&camera=overview&beams") },
   { name: "10-canopy-lamps", page: at("22:00", "&lamps&camera=corner") },
   { name: "11-heat-lux", page: at("22:00", "&overlay=lux") },
   { name: "12-heat-contrast", page: at("22:00", "&overlay=contrast") },
@@ -97,9 +138,13 @@ const everything: Shot[] = [
     { name: `2${i}-panel-${h}-${heading.toLowerCase().split(" ")[0]}`, page: at("20:15", i === 0 ? "&count=3" : ""), size: [w, h], wait: 600, then: inspect(heading) }))),
   { name: "25-panel-720-top", page: at("22:00", "&count=3"), size: [1280, 720], keys: many("Tab", 9), then: `(() => { const e = document.activeElement; return "focus on " + (e.textContent || e.dataset.key) + ", outline " + getComputedStyle(e.type === "radio" ? e.nextElementSibling : e).outlineWidth; })()` },
   { name: "27-custom-values", page: at("22:00"), then: tryPicker },
+  { name: "28-panel-words", page: at("22:00"), then: checkWords },
   { name: "26-camera-exposure-2015", page: at("20:15", "&exposure=camera") },
 ];
-const shots = everything.filter((s) => s.name.includes(flag("only") ?? ""));
+const wanted = (name: string): boolean => name.includes(flag("only") ?? "");
+const shots = everything.filter((s) => wanted(s.name));
+/** Single screenshots miss a fault that shows in one frame out of ten, so this many frames in a row are compared. */
+const FRAMES = Number(flag("frames") ?? 600);
 
 const server = Bun.serve({
   port: 0,
@@ -187,9 +232,91 @@ try {
     if (!ready || errors.length > 0) failed = true;
     console.log(`${shot.name}: ${ready ? "ready" : `NOT READY, ${String(await run("document.documentElement.dataset.state"))}`}. ${String(speed)}${errors.map((e) => `\n  ${e}`).join("")}`);
   }
-  if (!flag("only")) {
-    await compareLight();
-    await compareBlend();
+  if (wanted("light")) await compareLight();
+  if (wanted("blend")) await compareBlend();
+  if (wanted("flicker")) for (const count of [1, 2, 3]) await watchFrames(count);
+  // Last, because a browser that has lost its graphics process may stay slower.
+  if (wanted("reset")) await crashGraphics(endpoint);
+
+  /** Compares every frame of a still view with the usual one. On some graphics drivers whole walls went missing now and then. */
+  async function watchFrames(count: number): Promise<void> {
+    await send("Page.bringToFront");
+    await send("Emulation.setDeviceMetricsOverride", { width: 1440, height: 900, deviceScaleFactor: 1, mobile: false });
+    await send("Page.navigate", { url: `http://127.0.0.1:${server.port}/index.html?demo&test&time=22:00&count=${count}` });
+    if (!(await waitFor(() => run(`document.documentElement?.dataset.ready === "1"`), 30_000))) { failed = true; return; }
+    // The view may lower its sharpness on a slow card. Let that settle first.
+    await Bun.sleep(3000);
+    const seen = JSON.parse(String(await run(`(async (wanted) => {
+      const from = document.querySelector("#scene"), to = document.createElement("canvas");
+      to.width = 160; to.height = 100;
+      const pen = to.getContext("2d", { willReadFrequently: true }), frames = [], numbers = [];
+      await new Promise((done) => {
+        const look = () => {
+          // Runs after the page has drawn, in the same frame.
+          pen.drawImage(from, 0, 0, to.width, to.height);
+          frames.push(pen.getImageData(0, 0, to.width, to.height).data);
+          numbers.push(Number(/\\d+/.exec(document.documentElement.dataset.state)[0]));
+          if (frames.length < wanted) requestAnimationFrame(look); else done();
+        };
+        requestAnimationFrame(look);
+      });
+      const sample = Array.from({ length: 15 }, (_, i) => frames[Math.floor((i + 0.5) * frames.length / 15)]);
+      const usual = frames[0].map((_, i) => sample.map((f) => f[i]).sort((a, b) => a - b)[7]);
+      const share = frames.map((f) => { let n = 0; for (let i = 0; i < f.length; i += 4) if ([0, 1, 2].some((k) => Math.abs(f[i + k] - usual[i + k]) > 10)) n++; return n / (f.length / 4); });
+      return JSON.stringify({ frames: frames.length, skipped: numbers.slice(1).filter((n, i) => n !== numbers[i] + 1).length, wrong: share.filter((s) => s > 0.005).length, worst: Math.max(...share), fps: document.documentElement.dataset.fps });
+    })(${FRAMES})`))) as { frames: number; skipped: number; wrong: number; worst: number; fps: string };
+    if (seen.wrong > 0 || seen.skipped > 0) failed = true;
+    console.log(`flicker, ${count} projector${count > 1 ? "s" : ""}: ${seen.wrong} wrong of ${seen.frames} frames in a row, ${seen.skipped} skipped, worst frame differs in ${(100 * seen.worst).toFixed(2)}% of the view, ${seen.fps} fps`);
+  }
+
+  /** Loses the graphics card in three ways, with the control page open beside an output, and checks that both draw again. */
+  async function crashGraphics(address: string): Promise<void> {
+    const base = `http://127.0.0.1:${server.port}`, host = new URL(address).host;
+    const settings = defaultSettings();
+    settings.view.testPattern = true;
+    await send("Page.navigate", { url: `${base}/output.html` });
+    await waitFor(() => run(`document.documentElement?.dataset.ready === "1"`), 30_000);
+    await run(`localStorage.setItem("starspace-studio-settings", ${JSON.stringify(JSON.stringify(settings))})`);
+    await send("Page.navigate", { url: `${base}/index.html` });
+    const started = await waitFor(() => run(`document.documentElement?.dataset.ready === "1"`), 30_000);
+    await run(`window.said = []; new MutationObserver(() => { const t = document.querySelector(".notice").innerText.replace(/\\s+/g, " "); if (said.at(-1) !== t) said.push(t); }).observe(document.querySelector(".notice"), { childList: true, characterData: true, subtree: true, attributes: true }); 0`);
+    const opened = (await (await fetch(`http://${host}/json/new?${encodeURIComponent(`${base}/output.html?projector=projector-1`)}`, { method: "PUT" })).json()) as { webSocketDebuggerUrl: string };
+    const output = await connect(opened.webSocketDebuggerUrl), whole = await connect(address);
+    await output("Page.enable");
+    const ask = async (expression: string): Promise<unknown> => ((await output("Runtime.evaluate", { expression, awaitPromise: true })) as { result: { value?: unknown } }).result.value;
+    // A new small canvas each time, because the crash also empties canvases that already exist.
+    const lit = (canvas: string) => `(() => { const to = document.createElement("canvas"); to.width = 480; to.height = 270; const pen = to.getContext("2d", { willReadFrequently: true }); pen.drawImage(document.querySelector("${canvas}"), 0, 0, 480, 270); const { data } = pen.getImageData(0, 0, 480, 270); let n = 0; for (let i = 0; i < data.length; i += 4) if (data[i] + data[i + 1] + data[i + 2] > 30) n++; return n / (data.length / 4); })()`;
+    const picture = async (send_: typeof send, name: string) => Bun.write(join(out, `${name}.png`), Buffer.from(((await send_("Page.captureScreenshot", { format: "png" })) as { data: string }).data, "base64"));
+    const ready = started && await waitFor(() => ask(`document.documentElement?.dataset.ready === "1"`), 30_000);
+    await output("Page.bringToFront");
+    await Bun.sleep(1000);
+    const before = Number(await ask(lit("#output")));
+    await picture(output, "30-output-before-reset");
+    const ways: [string, () => Promise<unknown>][] = [
+      ["graphics process killed", () => whole("Browser.crashGpuProcess").catch(() => undefined)],
+      ["context lost and given back", () => ask(`(() => { const e = document.querySelector("#output").getContext("webgl2").getExtension("WEBGL_lose_context"); e.loseContext(); setTimeout(() => e.restoreContext(), 500); })()`)],
+      ["context lost for good", () => ask(`document.querySelector("#output").getContext("webgl2").getExtension("WEBGL_lose_context").loseContext()`)],
+    ];
+    for (const [name, lose] of ways) {
+      await lose();
+      await Bun.sleep(9000);
+      const after = Number(await ask(lit("#output")));
+      const good = ready && before > 0.02 && Math.abs(after - before) < 0.02;
+      if (!good) failed = true;
+      console.log(`reset, ${name}: output lit in ${(100 * before).toFixed(1)}% before and ${(100 * after).toFixed(1)}% after. ${good ? "The picture came back" : "PROBLEM, the picture did not come back"}`);
+      await picture(output, `31-output-after-${name.replaceAll(" ", "-")}`);
+    }
+    const said = JSON.parse(String(await run("JSON.stringify(window.said)"))) as string[];
+    if (!said.some((text) => /Projector 1/.test(text))) failed = true;
+    console.log(`reset, the control window said: ${said.filter(Boolean).join(" / ") || "PROBLEM, nothing"}`);
+    await send("Page.bringToFront");
+    await Bun.sleep(3000);
+    // The 3D view can only be read in the frame that drew it.
+    const view = Number(await run(`new Promise((done) => requestAnimationFrame(() => done(${lit("#scene").replace(/;$/, "")})))`));
+    if (!(view > 0.5)) failed = true;
+    console.log(`reset, the control view is lit in ${(100 * view).toFixed(1)}%`);
+    await picture(send, "32-control-after-reset");
+    await run("localStorage.clear()");
   }
 
   /** Reads two real output windows and one that covers the whole wall. Where the two overlap, their light must add up to it. */
@@ -230,12 +357,12 @@ try {
   async function compareLight(): Promise<void> {
     console.log("time   wall   light module   drawn    ratio | projector white: light module   drawn");
     for (const time of ["14:00", "18:00", "19:30", "20:15", "20:45", "22:00"]) {
-      await send("Page.navigate", { url: `http://127.0.0.1:${server.port}/${at(time, "&count=3")}` });
+      await send("Page.navigate", { url: `http://127.0.0.1:${server.port}/${at(time, "&count=3&layout=side")}` });
       if (!(await waitFor(() => run(`document.documentElement?.dataset.ready === "1"`), 30_000))) { failed = true; continue; }
       const drawn = JSON.parse(String(await run(`JSON.stringify({ front: measure("front"), east: measure("east") })`))) as Record<Wall, { ambient: number; white: number }>;
       const settings = defaultSettings();
       settings.conditions.time = time;
-      const list = withCount(settings.projectors, 3).map((setup) => ({ setup, spec: resolveSpec(setup) }));
+      const list = withCount(settings.projectors, 3, "side").map((setup) => ({ setup, spec: resolveSpec(setup) }));
       for (const wall of ["front", "east"] as const) {
         const said = wallLux(settings.conditions, wall).total, white = pictureLight(wall, list).white;
         const show = (n: number) => n.toPrecision(4).padStart(9);

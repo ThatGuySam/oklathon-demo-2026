@@ -118,6 +118,25 @@ function skyFactor(wall: WallSite): number {
   return (0.5 * (Math.hypot(underside, depth) - depth)) / underside;
 }
 
+/** How far the building's own shadow reaches across the ground, in metres out from the wall. The building is taken as endless. */
+export function shadowReach(direction: Vec3, wall: WallSite): number {
+  if (direction[1] <= 0) return 0;
+  const [nx, , nz] = directionOf(wall.azimuth, 0);
+  const facing = direction[0] * nx + direction[2] * nz;
+  // The canopy's front edge, or the top of the wall, throws the shadow. The sun in front of the wall moves it inward.
+  return Math.max(0, (wall.canopy?.depth ?? 0) - (wall.pictureHeight * facing) / direction[1]);
+}
+
+/**
+ * Share of the light from sunny ground that still reaches the wall when a strip beside it is in the building's shadow.
+ * 1 when no ground is shaded. It is an average from the ground to the top of the wall.
+ */
+export function sunlitGroundShare(direction: Vec3, wall: WallSite): number {
+  if (direction[1] <= 0) return 0;
+  const reach = shadowReach(direction, wall), height = wall.pictureHeight;
+  return (Math.hypot(height, reach) - reach) / height;
+}
+
 /** The wall's diffuse reflectance now. Rain about halves it. `wetGround` is the only sign of rain in the settings. */
 export function wallReflectance(conditions: Conditions): number {
   return conditions.wallReflectance * (conditions.wetGround ? siteDefaults.wetWallFactor : 1);
@@ -134,10 +153,8 @@ export function wallLux(conditions: Conditions, wall: Wall): WallLight {
   const sun = light.sun.lux * directFactor(sunDirection, site);
   const moon = light.moon.lux * directFactor(light.moon.direction, site);
 
-  // When the sun is behind the wall, the ground in front of it is in the building's shadow.
-  const [nx, , nz] = directionOf(site.azimuth, 0);
-  const inFront = sunDirection[0] * nx + sunDirection[2] * nz > 0;
-  const groundLux = light.sky.horizontalLux + (inFront ? light.sun.lux * Math.max(0, sunDirection[1]) : 0);
+  const sunOnGround = light.sun.lux * Math.max(0, sunDirection[1]) * sunlitGroundShare(sunDirection, site);
+  const groundLux = light.sky.horizontalLux + sunOnGround;
   const groundReflectance = conditions.wetGround ? siteDefaults.wetGroundReflectance : siteDefaults.groundReflectance;
 
   const glow = conditions.weather === "overcast" ? siteDefaults.cityGlowOvercastLux : siteDefaults.cityGlowClearLux;

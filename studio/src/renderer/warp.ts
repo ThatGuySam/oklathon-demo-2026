@@ -36,18 +36,65 @@ void main() {
   color = vec4(q.z > 0.0 ? c * pow(share, 1.0 / 2.2) * cover.x * cover.y : vec3(0.0), 1.0);
 }`;
 
-export class Warp {
-  private readonly gl: WebGL2RenderingContext;
-  private readonly at: (name: string) => WebGLUniformLocation | null;
+/** The graphics process needs a moment to start again. After that, one try a second. */
+const FIRST_TRY_MS = 500, NEXT_TRY_MS = 1000;
 
-  constructor(private readonly canvas: HTMLCanvasElement) {
+export class Warp {
+  private gl: WebGL2RenderingContext;
+  private at!: (name: string) => WebGLUniformLocation | null;
+  private nextTry: number | null = null;
+
+  /** `onState` hears "lost" when the graphics card resets, and "back" when a new picture must be uploaded and drawn. */
+  constructor(private canvas: HTMLCanvasElement, private readonly onState: (state: "lost" | "back") => void) {
+    this.gl = this.open(canvas);
+    this.build();
+  }
+
+  get lost(): boolean {
+    return this.nextTry !== null;
+  }
+
+  private open(canvas: HTMLCanvasElement): WebGL2RenderingContext {
     const gl = canvas.getContext("webgl2", { alpha: false, antialias: false, desynchronized: true, preserveDrawingBuffer: true });
     if (!gl) throw new Error("This output needs WebGL 2. Update the graphics driver.");
-    this.gl = gl;
+    return gl;
+  }
+
+  /**
+   * Call on every frame. After a graphics reset a new canvas takes the old one's place. Chromium can also give the old
+   * canvas its context back, but after the graphics process was killed that canvas stayed black whatever was drawn on it.
+   */
+  check(): void {
+    const now = performance.now();
+    if (this.nextTry === null) {
+      if (!this.gl.isContextLost()) return;
+      this.nextTry = now + FIRST_TRY_MS;
+      this.onState("lost");
+    }
+    if (now < this.nextTry) return;
+    this.nextTry = now + NEXT_TRY_MS;
+    const old = { gl: this.gl, canvas: this.canvas }, fresh = this.canvas.cloneNode() as HTMLCanvasElement;
+    try {
+      this.gl = this.open(fresh);
+      this.build();
+      if (this.gl.isContextLost()) throw new Error("The graphics card is not ready.");
+    } catch {
+      // Keep the old one in the page and try again soon.
+      this.gl = old.gl;
+      return;
+    }
+    old.canvas.replaceWith(fresh);
+    this.canvas = fresh;
+    this.nextTry = null;
+    this.onState("back");
+  }
+
+  private build(): void {
+    const { gl } = this;
     const program = gl.createProgram();
     for (const [type, text] of [[gl.VERTEX_SHADER, VERTEX], [gl.FRAGMENT_SHADER, FRAGMENT]] as const) {
       const shader = gl.createShader(type);
-      if (!shader) throw new Error("The graphics driver refused a shader.");
+      if (!shader || !program) throw new Error("The graphics driver refused a shader.");
       gl.shaderSource(shader, text);
       gl.compileShader(shader);
       if (!gl.getShaderParameter(shader, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(shader) ?? "Shader error");
