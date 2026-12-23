@@ -1,6 +1,10 @@
-// Unreal's wrapper must come before any Apple header: it keeps Apple's FVector from colliding with Unreal's.
-#if __has_include("Mac/MacSystemIncludes.h")
+// Unreal's wrapper must come before any Apple framework: it keeps Apple's FVector from colliding with Unreal's.
+// Both wrappers exist on both systems, so the system decides which one.
+#include <TargetConditionals.h>
+#if TARGET_OS_OSX && __has_include("Mac/MacSystemIncludes.h")
 #include "Mac/MacSystemIncludes.h"
+#elif TARGET_OS_IOS && __has_include("IOS/IOSSystemIncludes.h")
+#include "IOS/IOSSystemIncludes.h"
 #endif
 
 #include "StarCameraSource.h"
@@ -9,9 +13,11 @@
 #include <cstring>
 #include <mutex>
 
+#if TARGET_OS_OSX
 #include <dlfcn.h>
 #include <libproc.h>
 #include <unistd.h>
+#endif
 
 #import <AVFoundation/AVFoundation.h>
 #import <CoreMedia/CoreMedia.h>
@@ -103,7 +109,13 @@ struct StarCameraShared
 namespace
 {
 	constexpr int64_t ReleaseSeconds = 3;
+#if TARGET_OS_OSX
 	const char* const DeniedText = "Camera access denied. Allow this app under System Settings > Privacy & Security > Camera, then toggle again";
+	const char* const RestrictedText = "Camera access is restricted on this Mac";
+#else
+	const char* const DeniedText = "Camera access denied. Allow this app under Settings > Privacy & Security > Camera, then toggle again";
+	const char* const RestrictedText = "Camera access is restricted on this iPad";
+#endif
 
 	std::string ToText(NSString* Value)
 	{
@@ -116,6 +128,7 @@ namespace
 		return Value && CFGetTypeID(Value) == CFStringGetTypeID() && CFStringGetLength(static_cast<CFStringRef>(Value)) > 0;
 	}
 
+#if TARGET_OS_OSX
 	// macOS kills a process that requests the camera when the process it holds responsible has no
 	// usage description. That is this app when opened from Finder or `open`, but the launching
 	// terminal or tool when the binary is executed directly. OutLauncher is set only in that case.
@@ -166,24 +179,19 @@ namespace
 		CFRelease(Info);
 		return bDeclared;
 	}
+#else
+	// iOS kills an app that requests the camera without a usage description.
+	bool DeclaresCameraUsage(std::string&)
+	{
+		return IsNonEmptyCFString(CFBundleGetValueForInfoDictionaryKey(CFBundleGetMainBundle(), CFSTR("NSCameraUsageDescription")));
+	}
+#endif
 
 	/** The camera with this Id, or the one after it. The first camera if this one is gone. An empty Id when there is none. */
 	StarCameraDevice Choose(const std::string& Id, bool Next)
 	{
 		std::vector<StarCameraDevice> Found;
-		NSMutableArray<AVCaptureDeviceType>* Types = [NSMutableArray arrayWithObject:AVCaptureDeviceTypeBuiltInWideAngleCamera];
-		if (@available(macOS 14.0, *))
-		{
-			[Types addObject:AVCaptureDeviceTypeExternal];
-			[Types addObject:AVCaptureDeviceTypeContinuityCamera];
-		}
-		else
-		{
-#pragma clang diagnostic push
-#pragma clang diagnostic ignored "-Wdeprecated-declarations"
-			[Types addObject:AVCaptureDeviceTypeExternalUnknown];
-#pragma clang diagnostic pop
-		}
+		NSArray<AVCaptureDeviceType>* Types = @[AVCaptureDeviceTypeBuiltInWideAngleCamera, AVCaptureDeviceTypeExternal, AVCaptureDeviceTypeContinuityCamera];
 		AVCaptureDeviceDiscoverySession* Discovery = [AVCaptureDeviceDiscoverySession discoverySessionWithDeviceTypes:Types mediaType:AVMediaTypeVideo position:AVCaptureDevicePositionUnspecified];
 		size_t Index = 0;
 		bool Known = false;
@@ -276,7 +284,7 @@ struct StarCameraSource::Impl
 			break;
 		case AVAuthorizationStatusRestricted:
 		default:
-			Fail("Camera access is restricted on this Mac");
+			Fail(RestrictedText);
 			break;
 		}
 	}

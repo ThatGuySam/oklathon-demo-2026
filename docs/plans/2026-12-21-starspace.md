@@ -323,3 +323,14 @@ That app lacks the later fixes for recording and looping, the changed camera che
 | Native tests | 31 process, video and recording checks and 26 calibration checks pass |
 
 Not tested: a real webcam, a projector, and an AMD or Intel card. The other tests of the app on the Linux PC still wait.
+
+### iPad code
+
+`Apple/StarCameraApple.mm` now also builds for iOS, with its own messages for an iPad. The branch for macOS 13 is gone, because this version of Unreal needs macOS 14.
+
+| Check of the camera file on this Mac, 2026-12-23 | Result |
+|---|---|
+| Compiled alone for iOS 26 and for macOS 14 | No warnings |
+| The tests with made-up cameras from above, alone and inside the editor build | All 31 and all 27 checks pass again |
+| Smoke test, `-RenderOffScreen` with the 1080p60 `.mts` clip | PASS. 112 pictures, two loops, steps of 1 to 3, none repeats |
+| Native tests | 31 process, video and recording checks and 26 calibration checks pass |
