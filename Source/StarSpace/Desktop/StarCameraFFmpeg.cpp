@@ -157,6 +157,7 @@ namespace
 					Newest.Pixels = Frame;
 					Newest.Width = Width;
 					Newest.Height = Height;
+					Newest.Arrived = Clock::now();
 					Fresh = true;
 					Now = StarCameraSource::State::Running;
 				}

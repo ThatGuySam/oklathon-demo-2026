@@ -10,6 +10,7 @@
 #include "RHI.h"
 #include "UObject/StrongObjectPtr.h"
 
+#include <chrono>
 #include <string>
 
 namespace StarCameraConfig
@@ -134,6 +135,8 @@ struct FStarCameraImpl
 		{
 			return false;
 		}
+		// A picture can wait here while the game stalls. Calibration must not take it for a new one.
+		LastFrameTime = FPlatformTime::Seconds() - std::chrono::duration<double>(std::chrono::steady_clock::now() - Frame.Arrived).count();
 		return Frame.Pixels.size() == static_cast<size_t>(Frame.Width) * static_cast<size_t>(Frame.Height) * 4;
 	}
 
@@ -301,7 +304,6 @@ struct FStarCameraImpl
 			else if (State == ECameraState::Running && PullFrame())
 			{
 				bHasFrame = true;
-				LastFrameTime = Now;
 				UploadPreview();
 				if (bCalibrating)
 				{

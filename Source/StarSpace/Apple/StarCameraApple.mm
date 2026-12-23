@@ -82,6 +82,7 @@ struct StarCameraShared
 	{
 		const size_t RowBytes = FrameWidth * 4;
 		std::lock_guard<std::mutex> Guard(Local->Lock);
+		Local->Newest.Arrived = std::chrono::steady_clock::now();
 		Local->Newest.Pixels.resize(RowBytes * FrameHeight);
 		uint8_t* Destination = Local->Newest.Pixels.data();
 		for (size_t Row = 0; Row < FrameHeight; ++Row)

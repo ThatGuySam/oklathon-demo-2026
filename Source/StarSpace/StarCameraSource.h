@@ -1,6 +1,7 @@
 // Live camera frames. Mac and iOS use AVFoundation, Windows and Linux use the bundled FFmpeg.
 #pragma once
 
+#include <chrono>
 #include <cstdint>
 #include <memory>
 #include <string>
@@ -18,6 +19,7 @@ struct StarCameraFrame
 	std::vector<uint8_t> Pixels;
 	int Width = 0;
 	int Height = 0;
+	std::chrono::steady_clock::time_point Arrived; // in the app, not in the camera
 };
 
 /** Game thread only. Nothing here waits for a camera, except the destructor. No Unreal types. */
