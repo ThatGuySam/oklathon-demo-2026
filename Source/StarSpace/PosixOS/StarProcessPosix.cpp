@@ -10,6 +10,7 @@
 #include <poll.h>
 #include <pthread.h>
 #include <spawn.h>
+#include <sys/socket.h>
 #include <sys/wait.h>
 #include <unistd.h>
 #if defined(__APPLE__)
@@ -49,6 +50,24 @@ struct StarProcess::Impl
 		return true;
 #else
 		return ::pipe2(Ends, O_CLOEXEC) == 0;
+#endif
+	}
+
+	// For pictures we write to Ends[1]. A Mac pipe holds 64 KB, which is too slow for 5K. A pair of sockets can hold 1 MB.
+	static bool MakeInputPipe(int (&Ends)[2])
+	{
+#if defined(__APPLE__)
+		if (::socketpair(AF_UNIX, SOCK_STREAM, 0, Ends) != 0)
+		{
+			return false;
+		}
+		const int Bytes = 1 << 20;
+		::setsockopt(Ends[1], SOL_SOCKET, SO_SNDBUF, &Bytes, sizeof(Bytes));
+		::fcntl(Ends[0], F_SETFD, FD_CLOEXEC);
+		::fcntl(Ends[1], F_SETFD, FD_CLOEXEC);
+		return true;
+#else
+		return MakePipe(Ends);
 #endif
 	}
 
@@ -131,7 +150,7 @@ bool StarProcess::Start(const std::string& Program, const std::vector<std::strin
 
 	int DataPipe[2] = {-1, -1};
 	int ErrorPipe[2] = {-1, -1};
-	if (!Impl::MakePipe(DataPipe) || !Impl::MakePipe(ErrorPipe))
+	if (!(Data == Pipe::Output ? Impl::MakePipe(DataPipe) : Impl::MakeInputPipe(DataPipe)) || !Impl::MakePipe(ErrorPipe))
 	{
 		Self->Text = std::strerror(errno);
 		Impl::Close(DataPipe[0]);
@@ -245,7 +264,7 @@ bool StarProcess::Write(const uint8_t* From, size_t Size)
 			From += Count;
 			Size -= size_t(Count);
 		}
-		else if (errno == EAGAIN)
+		else if (errno == EAGAIN || errno == ENOBUFS) // ENOBUFS: the system has no memory for the socket at this moment
 		{
 			pollfd Waits[2] = {{Self->Data, POLLOUT, 0}, {Self->Errors, POLLIN, 0}};
 			::poll(Waits, 2, 50);
