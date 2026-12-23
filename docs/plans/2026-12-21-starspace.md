@@ -163,7 +163,7 @@ A review of 0.1.1 found the looping fault, a wrong recording time in the notes, 
 | Check, 2026-12-23 | Result |
 |---|---|
 | 47 sample files with numbered pictures, 2.4 loops each, through the app's reader | Old code: 10 froze and 8 skipped pictures at the loop. New code: 45 loop exactly. The numbers in one DV and one MXF sample cannot be judged, and both play as before |
-| Pause at the loop when the app starts a file again | 0.02 to 0.06 seconds. Decoded frames in the queue cover 0.1 to 0.2 seconds |
+| Pause at the loop when the app starts a file again | 0.02 to 0.06 seconds with these small samples, which the queue of decoded frames hides. Large files paused for up to 1.6 seconds, see the second review below |
 | Player killed while looping such a file | FFmpeg ends. With the old code it kept running |
 | Native tests on this Mac, with one new check for looping | 15 video and recording checks and 26 calibration checks pass. The new check fails with the old code |
 | Smoke test, playing a camcorder clip with an en dash in its name | PASS |
@@ -189,11 +189,40 @@ A review of 0.1.1 found the looping fault, a wrong recording time in the notes, 
 | Native and camera tests on Tiki (Linux) with our FFmpeg 9.0.3 | All pass, recording with NVENC |
 | Same tests on Tiki with NVENC refused, as on GitHub's Linux machine, which has no graphics card | One check failed, because recording started before it could be cancelled. It now uses a 5K picture, and all pass |
 
-Not tested: anything on Windows, a real webcam on Linux, any of the new code inside Unreal on Windows or Linux, and a recording larger than 4096x2304.
+Not tested: anything on Windows, a real webcam on Linux, and any of the new code inside Unreal on Windows or Linux.
+
+### Second review, 2026-12-23
+
+Two reviews, one of the running Mac code and one of the Windows code, found four faults. All are fixed.
+
+- **5K recordings fell behind on a busy Mac.** The pipe to FFmpeg carried 41 pictures a second at 5120x2880, and a recording needs 30. The Mac now uses a pair of sockets with a 1 MB buffer. The review proposed a blocking pipe. That made the test with a talkative program hang, because the app and the program waited for each other.
+- **Large camcorder files paused at each loop**, because FFmpeg can need more than a second for its first picture. The next FFmpeg now starts early and waits. That costs one more FFmpeg while such a file plays, 270 to 560 MB with these clips.
+- **Tall windows were shrunk without need.** The limit is now 2304x4096 for them. Apple's encoder takes both sides up to 4096, but bigger pictures than these need an H.264 level that fewer players know.
+- **Two tests for cancelling passed when FFmpeg refused to record at all.** They now need a recording that runs.
+
+Measured on the M2 Max, old code against new. The load was four threads that copy 5K pictures, as a stand-in for a busy app.
+
+| Check, 2026-12-23 | Old | New |
+|---|---|---|
+| Recording 5120x2880 as fast as possible | 31 to 35 fps | 69 to 83 fps |
+| 40 seconds of 5120x2880 in real time beside the load | 195 of 1200 pictures, the rest repeated | 1200 of 1200 |
+| Longest still picture, five 1080p and 4K camcorder-style clips, 14 seconds each | 0.25 to 1.57 seconds | 0.02 to 0.03 seconds |
+| 4K clip that lasts one second | 1.5 seconds | 0.7 seconds |
+| 2160x3840 window | 1296x2304 | 2160x3840 |
+
+| Check of the new code, 2026-12-23 | Result |
+|---|---|
+| Native tests on this Mac, with three new checks | 31 process, video and recording checks and 26 calibration checks pass, also with the thread, address and undefined behaviour sanitizers |
+| 14 sample files with numbered pictures, 5 loops each | No wrong picture |
+| App killed while two FFmpegs play one file | Both end within a second |
+| Smoke test in a window | PASS |
+| Smoke test with `-RenderOffScreen` at 5120x2880 and at 2160x3840 | PASS. All four recordings are H.264 at the expected size, and no picture repeats |
+
+Not tested: 5K on a real screen, any other Mac, and the new limit for tall windows on Windows. The changed files have not been compiled for Windows or Linux here. The Native workflow does both.
 
 ### Proof for macOS 0.1.1
 
-The file is `StarSpace-0.1.1-macos-arm64.zip`, SHA-256 `477115064e54ab6ef60382486b38d1de3275a581ac7b99475f64ec8a9c8f8e0d`, built after the review. Checks ran on this Mac on an unzipped copy outside this checkout.
+**This file does not have the fixes of the second review. Package and test 0.1.1 again before publishing it.** The file is `StarSpace-0.1.1-macos-arm64.zip`, SHA-256 `477115064e54ab6ef60382486b38d1de3275a581ac7b99475f64ec8a9c8f8e0d`, built after the review. Checks ran on this Mac on an unzipped copy outside this checkout.
 
 | Check on this file, 2026-12-23 | Result |
 |---|---|
@@ -222,4 +251,4 @@ Unreal has no licence text for Apple's `libmetalirconverter.dylib`, which is in 
 
 Not tested: a copy downloaded with a browser, another Mac, a real M1, macOS 14 to 26, the camera in this build, a real projector, and a long run.
 
-Next: run the smoke test in a window with the screen unlocked, publish 0.1.1 as a pre-release and have Sam try the download.
+Next: package 0.1.1 again, run the smoke test in a window with the screen unlocked, publish 0.1.1 as a pre-release and have Sam try the download.
