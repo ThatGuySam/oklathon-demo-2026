@@ -107,7 +107,9 @@ namespace
 			const std::vector<StarCameraDevice> Found = List(Stopped);
 			if (Found.empty())
 			{
-				return Fail("no camera found");
+				// Without FFmpeg no camera can be found. The check can take seconds, so it runs here and not on the game thread.
+				const std::string Problem = Stopped ? std::string() : StarToolsProblem();
+				return Fail(Problem.empty() ? "No camera found" : Problem);
 			}
 			size_t Index = 0;
 			while (Index < Found.size() && Found[Index].Id != Id)

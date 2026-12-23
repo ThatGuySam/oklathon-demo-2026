@@ -264,3 +264,24 @@ Unreal has no licence text for Apple's `libmetalirconverter.dylib`, which is in 
 Not tested: a copy downloaded with a browser, another Mac, a real M1, macOS 14 to 26, the camera in this build, a real projector, and a long run.
 
 Next: publish 0.1.1 as a pre-release and have Sam try the download.
+
+## Linux and iPad code, started 2026-12-23
+
+Three drafts were made outside this repository: the Linux app, an iPad version that links, and the code that both share with the Mac. They go in one part at a time. Each part must build and pass its tests on the Mac.
+
+### Camera code split from the Mac
+
+- `StarCamera.cpp` holds the preview, the messages and the calibration for every system. It gets its pictures from `StarCameraSource`.
+- On the Mac that is `Apple/StarCameraApple.mm`, which holds the old AVFoundation code. On Windows and Linux it is `Desktop/StarCameraFFmpeg.cpp`, which existed already.
+- Three things changed for Mac users. A camera that does not start is given up after 12 seconds, not 8, because Windows and Linux need that time. While the camera is off, **N** no longer names the next camera. It says "next camera" and waits for **C**, and pressing it more than once still moves one step.
+- The draft started FFmpeg twice on the game thread when it found no camera, which would have stopped the picture for a moment on Windows and Linux. That check now runs on the camera's own thread.
+
+| Check on this Mac, 2026-12-23 | Result |
+|---|---|
+| Smoke test, `-RenderOffScreen` at 1600x900 with the numbered 1080p60 `.mts` clip | PASS. 113 pictures in the projector recording, two loops, steps of 1 to 3, none repeats. Screenshots looked at by eye |
+| Apple file against made-up AVFoundation cameras, with the address, undefined behaviour and thread sanitizers | All 31 checks pass each time |
+| Whole camera code inside the editor build against the same made-up cameras, by a temporary test that is now removed | All 27 checks pass: **C**, **N**, one and two cameras, unplugged, busy and stuck cameras, and shutdown. Calibration drew its real pattern, saw it through a made-up camera and found the corners with an error of 0.001 |
+| FFmpeg camera file on this Mac with a stand-in FFmpeg, and the same sanitizers | All 9 checks pass. The FFmpeg check runs on the other thread |
+| Native tests | 31 process, video and recording checks and 26 calibration checks pass |
+
+Not tested: a real camera on any system with this code, a real wall, and the changed FFmpeg camera file on Windows or Linux.

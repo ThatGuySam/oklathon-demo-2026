@@ -47,6 +47,12 @@ std::string StarTool(const char* Name)
 #endif
 }
 
+/** The tests around it show whether FFmpeg works. */
+std::string StarToolsProblem()
+{
+	return std::string();
+}
+
 static void Expect(bool Ok, const char* What, const std::string& Detail = std::string())
 {
 	std::printf("%s  %s%s%s\n", Ok ? "PASS" : "FAIL", What, Detail.empty() ? "" : ": ", Detail.c_str());

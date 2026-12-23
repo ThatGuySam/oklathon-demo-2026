@@ -31,8 +31,8 @@ The downloaded app keeps recordings in `~/Library/Application Support/Epic/StarS
 |---|---|
 | macOS, Apple silicon | Available |
 | macOS, Intel | Not built. The FFmpeg inside the app is for Apple silicon only |
-| Windows | Not built. The code that runs FFmpeg is written. Still needs a Windows PC with Unreal Engine, and a port of the camera and file dialog |
-| Linux | Not built. Needs Unreal Engine for Linux, and a port of the camera and file dialog |
+| Windows | Not built. The code that runs FFmpeg and uses a camera is written. Still needs a Windows PC with Unreal Engine, and a file dialog |
+| Linux | Not published. The code that runs FFmpeg and uses a camera is written. Still needs a file dialog and a package |
 | iOS | Not built. Needs Epic's iOS component, a new video player because iOS cannot run FFmpeg, and touch controls |
 
 StarSpace uses Unreal® Engine. Unreal® is a trademark or registered trademark of Epic Games, Inc. in the United States of America and elsewhere.
@@ -103,7 +103,7 @@ Saved corners load automatically at the next launch.
 **With a camera.** This has passed synthetic geometry tests only. Try it on a real wall before relying on it.
 
 1. Put the window on the projector display. Fix the camera in place with the whole target area in view.
-2. Press **3**, then **C**. macOS asks for camera permission for UnrealEditor the first time. Start the app with `Launch.command`, because running the engine binary directly from Terminal blocks the camera.
+2. Press **3**, then **C**. macOS asks for camera permission for UnrealEditor the first time. Start the app with `Launch.command`, because running the engine binary directly from Terminal blocks the camera. **N** changes to the next camera. While the camera is off, the change waits until you press **C**.
 3. Drag the four points to the target corners in the camera picture, clockwise from the top left.
 4. Press **Enter**. The projector shows black, then four white markers. Keep people out of the beam. **Esc** cancels.
 5. Check the result with **G**, adjust it by hand and press **S**.
@@ -143,7 +143,7 @@ These are project estimates. There are no benchmarks yet.
 | **Playback and recording** | M2 Pro, M3 Pro or better, 32 GB | 8-core CPU, 32 GB, RTX 3060 12 GB, RTX 4060 or RX 7600 | 8-core CPU, 32 GB, RTX 3060 12 GB or RTX 4060 |
 | **Free SSD space** | 150 GB | 150 GB | 150 GB |
 
-The Windows and Linux floors are below Epic's editor recommendations. Porting means replacing the AVFoundation camera code and the launcher on both systems.
+The Windows and Linux floors are below Epic's editor recommendations. Porting still needs a file dialog and a launcher on both systems.
 
 To test a machine, run at 1920x1080 on a 60 Hz display for 10 minutes per stage: building only, with 1080p video, with recording, then with the camera. Discard the first run. Look for a 95th percentile frame time of 16.7 ms or less, a recorded frame count within 1% of duration x 30, and no steady memory growth.
 

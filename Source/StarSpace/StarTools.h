@@ -1,4 +1,4 @@
-// Where the bundled helper programs are. The app and the native test each define this function once.
+// Where the bundled helper programs are. The app and the native test each define these functions once.
 #pragma once
 
 #include <string>

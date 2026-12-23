@@ -1,4 +1,4 @@
-// Native macOS camera capture (AVFoundation) with live preview and projector auto-calibration.
+// Live camera preview and projector auto-calibration. StarCameraSource gets the pictures.
 #pragma once
 
 #include "CoreMinimal.h"
