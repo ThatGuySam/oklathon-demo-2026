@@ -20,6 +20,8 @@ export interface TrackerOptions {
   modelBaseUrl: string;
   onPeople(people: Person[]): void;
   onStatus(status: TrackerStatus): void;
+  /** Stands in for the pose model in tests. */
+  openDetector?: typeof openDetector;
 }
 
 export interface Tracker {
@@ -32,6 +34,11 @@ export interface Tracker {
 /** Look for a few more people than we show, so passers-by are told apart from the person being followed. */
 const EXTRA_PEOPLE = 2;
 const STATUS_MS = 500;
+/** How often to look again for a camera that is missing, unplugged or in use. A new device is also noticed at once. */
+const RETRY_MS = 5000;
+
+/** A camera that may work later: it can be plugged in, or let go by another app. A refused permission needs a person. */
+class CameraProblem extends Error {}
 
 /**
  * Privacy: each frame lives in memory for one detection and is then freed.
@@ -43,6 +50,9 @@ export function createTracker(options: TrackerOptions): Tracker {
   let ownStream: MediaStream | null = null;
   /** Goes up on every start and stop, so work from an earlier run can tell it is out of date. */
   let run = 0;
+  /** True when the caller gave its own picture, so there is no camera to look for. */
+  let external = false;
+  let retry: ReturnType<typeof setTimeout> | null = null;
   const people = new PeopleTracker();
   const ownVideo = document.createElement("video");
   ownVideo.muted = true;
@@ -52,6 +62,8 @@ export function createTracker(options: TrackerOptions): Tracker {
 
   function release(): void {
     run++;
+    if (retry) clearTimeout(retry);
+    retry = null;
     detector?.close();
     detector = null;
     ownStream?.getTracks().forEach((track) => track.stop());
@@ -60,38 +72,18 @@ export function createTracker(options: TrackerOptions): Tracker {
     people.reset();
   }
 
+  /** Keeps the reason on the panel and looks for the camera again, without a word until it works or the reason changes. */
+  function fail(error: unknown): void {
+    release();
+    report("error", explain(error));
+    if (error instanceof CameraProblem && !external) retry = setTimeout(() => void begin(undefined, true), RETRY_MS);
+  }
+  navigator.mediaDevices?.addEventListener("devicechange", () => { if (retry) void begin(undefined, true); });
+
   const tracker: Tracker = {
     video: ownVideo,
 
-    async start(source) {
-      release();
-      const current = run;
-      report("loading", "Loading the body tracker.");
-      try {
-        if (source instanceof HTMLVideoElement) {
-          tracker.video = source;
-        } else {
-          tracker.video = ownVideo;
-          const stream = source ?? await openCamera(setup.cameraLabel);
-          if (current !== run) {
-            if (!source) stream.getTracks().forEach((track) => track.stop());
-            return;
-          }
-          // A stream passed in belongs to the caller, so only stop the one we opened.
-          if (!source) ownStream = stream;
-          ownVideo.srcObject = stream;
-        }
-        await tracker.video.play();
-        const opened = await openDetector(options.modelBaseUrl);
-        if (current !== run) return opened.close();
-        detector = opened;
-        void loop(current, opened, tracker.video);
-      } catch (error) {
-        if (current !== run) return;
-        release();
-        report("error", explain(error));
-      }
-    },
+    start: (source) => begin(source, false),
 
     stop() {
       release();
@@ -104,9 +96,40 @@ export function createTracker(options: TrackerOptions): Tracker {
       setup = next;
       if (!next.enabled && previous.enabled) return tracker.stop();
       if (next.mode !== previous.mode) people.reset();
-      if (ownStream && next.cameraLabel !== previous.cameraLabel) void tracker.start();
+      // Also after an error, when no camera is open. That is when somebody chooses another one.
+      if (next.enabled && previous.enabled && !external && next.cameraLabel !== previous.cameraLabel) void tracker.start();
     },
   };
+
+  async function begin(source: MediaStream | HTMLVideoElement | undefined, quiet: boolean): Promise<void> {
+    release();
+    const current = run;
+    external = source !== undefined;
+    if (!quiet) report("loading", "Loading the body tracker.");
+    try {
+      if (source instanceof HTMLVideoElement) {
+        tracker.video = source;
+      } else {
+        tracker.video = ownVideo;
+        const stream = source ?? await openCamera(setup.cameraLabel);
+        if (current !== run) {
+          if (!source) stream.getTracks().forEach((track) => track.stop());
+          return;
+        }
+        // A stream passed in belongs to the caller, so only stop the one we opened.
+        if (!source) ownStream = stream;
+        ownVideo.srcObject = stream;
+      }
+      if (quiet) report("loading", "The camera is back. Loading the body tracker.");
+      await tracker.video.play();
+      const opened = await (options.openDetector ?? openDetector)(options.modelBaseUrl);
+      if (current !== run) return opened.close();
+      detector = opened;
+      void loop(current, opened, tracker.video);
+    } catch (error) {
+      if (current === run) fail(error);
+    }
+  }
 
   async function loop(current: number, active: Detector, video: HTMLVideoElement): Promise<void> {
     const started = performance.now();
@@ -116,8 +139,7 @@ export function createTracker(options: TrackerOptions): Tracker {
         await nextFrame(video);
         if (current !== run) return;
         // An unplugged camera leaves its last frame on the video, which would look like a person standing still.
-        const live = video.srcObject instanceof MediaStream ? video.srcObject.getVideoTracks()[0] : null;
-        if (live?.readyState === "ended") throw new Error("The camera was disconnected.");
+        if (disconnected(video)) throw new CameraProblem(DISCONNECTED);
         if (video.videoWidth === 0 || video.readyState < HTMLMediaElement.HAVE_CURRENT_DATA) continue;
         const now = performance.now();
         const aspect = video.videoWidth / video.videoHeight;
@@ -144,14 +166,18 @@ export function createTracker(options: TrackerOptions): Tracker {
       }
     } catch (error) {
       if (current !== run) return;
-      release();
+      // Reading a frame can fail before the check above sees that the cable is out.
+      fail(disconnected(video) ? new CameraProblem(DISCONNECTED) : error);
       options.onPeople([]);
-      report("error", explain(error));
     }
   }
 
   return tracker;
 }
+
+const DISCONNECTED = "The camera was disconnected. Plug it back in and tracking starts again by itself.";
+const disconnected = (video: HTMLVideoElement): boolean =>
+  video.srcObject instanceof MediaStream && video.srcObject.getVideoTracks()[0]?.readyState === "ended";
 
 /** Resolves on the next new camera frame. The timer covers a paused video or a hidden window. */
 function nextFrame(video: HTMLVideoElement): Promise<void> {
@@ -185,15 +211,30 @@ function uncrop(pose: Joint[], region: Region): Joint[] {
 }
 
 async function openCamera(label: string): Promise<MediaStream> {
-  const video = { width: { ideal: 1920 }, height: { ideal: 1080 }, frameRate: { ideal: 30 } };
-  const first = await navigator.mediaDevices.getUserMedia({ video, audio: false });
-  if (!label || first.getVideoTracks()[0]?.label === label) return first;
-  // Camera names are hidden until permission is given, so the wanted camera can only be found now.
-  const devices = await navigator.mediaDevices.enumerateDevices();
+  const size = { width: { ideal: 1920 }, height: { ideal: 1080 }, frameRate: { ideal: 30 } };
+  const open = async (deviceId?: string): Promise<MediaStream> => {
+    try {
+      return await navigator.mediaDevices.getUserMedia({ video: deviceId ? { ...size, deviceId: { exact: deviceId } } : size, audio: false });
+    } catch (error) {
+      if (error instanceof DOMException && error.name === "NotAllowedError") throw error;
+      throw new CameraProblem(explain(error));
+    }
+  };
+  const cameras = async () => (await navigator.mediaDevices.enumerateDevices()).filter((device) => device.kind === "videoinput" && device.label);
+  const missing = () => new CameraProblem(`The camera "${label}" was not found. Check the cable or choose another camera.`);
+  if (!label) return open();
+
+  // Names are hidden until permission is given. When they show, a missing camera is known without turning on another one.
+  const known = await cameras();
+  const wanted = known.find((device) => device.label === label);
+  if (wanted) return open(wanted.deviceId);
+  if (known.length > 0) throw missing();
+  const first = await open();
+  if (first.getVideoTracks()[0]?.label === label) return first;
   first.getTracks().forEach((track) => track.stop());
-  const wanted = devices.find((device) => device.kind === "videoinput" && device.label === label);
-  if (!wanted) throw new Error(`The camera "${label}" was not found. Check the cable or choose another camera.`);
-  return navigator.mediaDevices.getUserMedia({ video: { ...video, deviceId: { exact: wanted.deviceId } }, audio: false });
+  const now = (await cameras()).find((device) => device.label === label);
+  if (!now) throw missing();
+  return open(now.deviceId);
 }
 
 function searchMessage(setup: TrackingSetup): string {

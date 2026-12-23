@@ -28,6 +28,8 @@ export class Picture {
     this.video.muted = true;
     this.video.playsInline = true;
     this.video.preload = "auto";
+    // A graphics reset empties every canvas, and the video only fills these again when it moves.
+    for (const of of [this.front, this.east]) of.addEventListener("contextrestored", () => this.redraw());
     this.video.addEventListener("loadeddata", () => { this.problem = null; this.onChange(); });
     this.video.addEventListener("error", () => {
       this.problem = this.loaded === BUILT_IN
@@ -61,6 +63,12 @@ export class Picture {
 
   get ready(): boolean {
     return this.video.readyState >= HTMLMediaElement.HAVE_CURRENT_DATA && this.problem === null;
+  }
+
+  /** Call after a graphics reset. The next draw() then starts from nothing. */
+  redraw(): void {
+    this.patterns.clear();
+    this.drawnTest = "";
   }
 
   /** Returns false when nothing changed, so the caller can skip the upload to the graphics card. */

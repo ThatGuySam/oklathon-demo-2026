@@ -56,7 +56,8 @@ linux:
   syncDesktopName: true
   # AppImage calls this architecture x86_64. The written-out name keeps all files alike.
   artifactName: StarSpace-Studio-${version}-linux-x64.${ext}
-  # Wayland does not let an app choose a display for its window.
+  # Wayland does not let an app choose a display for its window. This reaches the desktop menu entry only.
+  # Started any other way, the app adds the option itself. See electron/window-system.ts.
   executableArgs:
     - --ozone-platform=x11
   target:

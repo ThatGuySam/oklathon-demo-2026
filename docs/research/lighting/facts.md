@@ -133,6 +133,8 @@ Below about -9 degrees, city sky glow and street light are larger than these num
 
 - Direct sun on the wall = `sun_horizontal / sin(h) * cos(h) * cos(azimuth - 180)`. It is zero when the azimuth is below 90 or above 270.
 - An open vertical wall sees half the sky. With an evenly bright sky, it gets half the horizontal sky light.
+- Ground that reflects `r` of its light gives an open wall `0.5 * r` times the light on the ground. When a strip `a` metres wide beside a wall `H` metres high is in shadow, the sunlit rest gives `(sqrt(H^2 + a^2) - a) / H` of that, on average up the wall.
+- With the sun behind the wall, the strip is the canopy's 2.3 m plus `H * cos(h) * |cos(azimuth - 180)| / sin(h)`.
 - A real twilight sky is brighter towards the sunset. No numbers for a south wall in twilight were found, so an even sky is an assumption.
 
 ### Moon and night sky

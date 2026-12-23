@@ -1,6 +1,6 @@
 import type { Conditions, ProjectorSpec, Wall } from "../shared/types";
 import { wallLux } from "./ambient";
-import { FALLBACK_CONTRAST, pictureLight, type Projector } from "./projector";
+import { COLUMN_COUNT, FALLBACK_CONTRAST, partName, runs, wallParts, type Projector } from "./projector";
 import { defaultSite } from "./site";
 import { minutesToTime } from "./time";
 
@@ -41,11 +41,17 @@ const contrastOf = (light: { white: number; black: number }, ambient: number) =>
   return light.white > 0 ? Infinity : 1;
 };
 
-/** First minute from noon to midnight that is good or better, or null. */
-function findEarliestGood(conditions: Conditions, wall: Wall, light: { white: number; black: number }): string | null {
-  const good = RATING_FLOORS.find(([name]) => name === "good")![1];
-  const isGood = (minute: number) =>
-    contrastOf(light, wallLux({ ...conditions, time: minutesToTime(minute) }, wall).total) >= good;
+/** The most stray light that still leaves this contrast on every lit piece of wall. */
+function lightLimit(lit: { white: number; black: number }[], contrast: number): number {
+  let limit = Infinity;
+  for (const { white, black } of lit) limit = Math.min(limit, (white - contrast * black) / (contrast - 1));
+  return limit;
+}
+
+/** First minute from noon to midnight that is good or better on all of the picture, or null. */
+function findEarliestGood(conditions: Conditions, wall: Wall, lit: { white: number; black: number }[]): string | null {
+  const limit = lightLimit(lit, RATING_FLOORS.find(([name]) => name === "good")![1]);
+  const isGood = (minute: number) => wallLux({ ...conditions, time: minutesToTime(minute) }, wall).total <= limit;
   const step = 5;
   const last = 24 * 60 - 1;
   for (let minute = 12 * 60; minute <= last; minute += step) {
@@ -91,24 +97,69 @@ export function largestPicture(
   return { width, height: width / aspect, lux: (lumens * aspect) / width ** 2 };
 }
 
-export function verdict(
-  conditions: Conditions,
-  wall: Wall,
-  projectors: Projector[],
-): { contrast: number; rating: Rating; earliestGood: string | null; text: string } {
-  const light = pictureLight(wall, projectors);
-  const contrast = contrastOf(light, wallLux(conditions, wall).total);
-  const rating = rate(contrast);
-  if (light.white <= 0) {
-    return { contrast, rating, earliestGood: null, text: "No projector light reaches this wall." };
-  }
+/** Rounded down, so 6.96 does not read as 7 beside "poor". */
+export function shownContrast(contrast: number): string {
+  if (!Number.isFinite(contrast)) return "over 100,000";
+  return (contrast < 10 ? Math.floor(contrast * 10) / 10 : Math.floor(contrast)).toLocaleString("en-US");
+}
 
-  const earliestGood = findEarliestGood(conditions, wall, light);
-  let next = "";
-  if (!light.fits) next = " A projector does not fit its part of the wall, so check its placement.";
-  else if (rating !== "good" && rating !== "excellent") {
-    if (earliestGood === null) next = " It will not look good before midnight without more projector light or less street light.";
-    else if (earliestGood > conditions.time) next = ` It should look good from ${earliestGood}.`;
+export interface Verdict {
+  /** For the weakest part of the picture, not an average. */
+  contrast: number;
+  rating: Rating;
+  /** When all of the picture is good. Parts with no picture do not count. */
+  earliestGood: string | null;
+  /** True when part of the wall has no picture. */
+  partlyDark: boolean;
+  /** One plain sentence for each dark or much fainter part. */
+  warnings: string[];
+  /** What the rating means and what to do next. */
+  summary: string;
+  /** The warnings and the summary together. */
+  text: string;
+}
+
+export function verdict(conditions: Conditions, wall: Wall, projectors: Projector[]): Verdict {
+  const { lit, dark, fits } = wallParts(wall, projectors);
+  const light = wallLux(conditions, wall);
+  if (lit.length === 0) {
+    const text = "No projector light reaches this wall.";
+    return { contrast: 1, rating: rate(1), earliestGood: null, partlyDark: true, warnings: [], summary: text, text };
   }
-  return { contrast, rating, earliestGood, text: (contrast >= CONTRAST_LEVELS.fullMotionVideo ? CINEMA : SENTENCES[rating]) + next };
+  const weakest = (stray: number) => lit.reduce((low, cell) => Math.min(low, contrastOf(cell, stray)), Infinity);
+  const contrast = weakest(light.total);
+  const rating = rate(contrast);
+  const enough = rating === "good" || rating === "excellent";
+  const earliestGood = findEarliestGood(conditions, wall, lit);
+  const warnings = [...dark, ...faintParts(wall, lit, light.total)];
+
+  let next = "";
+  if (!fits) next = " A projector does not fit its part of the wall, so check its placement.";
+  if (!enough) {
+    const unlit = weakest(light.total - light.lamps);
+    if (light.lamps > 0 && unlit > contrast * 1.05) {
+      next += ` Turn off the canopy lamps first. That alone makes it ${shownContrast(unlit)} to 1, ${rate(unlit)}.`;
+    } else if (light.lamps > 0) {
+      next += " Turn off the canopy lamps for the show.";
+    } else if (earliestGood === null) {
+      next += " It will not look good before midnight without more projector light or less street light.";
+    } else if (earliestGood > conditions.time) next += ` It should look good from ${earliestGood}.`;
+  }
+  const lead = dark.length > 0 ? `The rest is ${rating}. ` : "";
+  const summary = lead + (contrast >= CONTRAST_LEVELS.fullMotionVideo ? CINEMA : SENTENCES[rating]) + next;
+  return { contrast, rating, earliestGood, partlyDark: dark.length > 0, warnings, summary, text: [...warnings, summary].join(" ") };
+}
+
+/** Names the faintest part when it is clearly fainter than the best one. */
+function faintParts(wall: Wall, lit: { across: number; up: number; white: number; black: number }[], stray: number): string[] {
+  const pieces = lit.map((cell) => ({ ...cell, contrast: contrastOf(cell, stray) }));
+  const low = Math.min(...pieces.map((p) => p.contrast)), high = Math.max(...pieces.map((p) => p.contrast));
+  if (!(high > low * 1.5 || (high > low * 1.15 && rate(high) !== rate(low)))) return [];
+  const faint = pieces.filter((p) => p.contrast < Math.sqrt(low * high));
+  const columns = new Set(faint.map((p) => Math.floor(p.across * COLUMN_COUNT)));
+  const names = runs(COLUMN_COUNT, (i) => columns.has(i)).map(([from, to]) => partName(wall, from, to));
+  // When the whole width is faint somewhere, the difference is between high and low on the wall.
+  const middle = faint.reduce((sum, p) => sum + p.up, 0) / faint.length;
+  const place = names.length === 1 && names[0] === "the wall" ? `${middle > 0.5 ? "the top" : "the bottom"} of the wall` : names.join(" and ");
+  return [`The picture is faintest on ${place}: ${shownContrast(low)} to 1 there, and up to ${shownContrast(high)} to 1 elsewhere.`];
 }

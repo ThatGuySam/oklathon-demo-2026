@@ -35,7 +35,7 @@ const bridge: StudioBridge = {
 
 contextBridge.exposeInMainWorld("studio", bridge);
 
-// The bridge has no way to report a rejected settings file, so the shell shows its own notice.
+// The bridge has no way to report a rejected settings file or a lost output, so the shell shows its own notice.
 // The main process sends this to the control window only.
 let notice: HTMLElement | null = null;
 ipcRenderer.on("problem", (_event, problem: string | null) => {
@@ -44,7 +44,7 @@ ipcRenderer.on("problem", (_event, problem: string | null) => {
   if (problem === null) return;
   notice = document.createElement("div");
   notice.setAttribute("role", "alert");
-  notice.textContent = `Settings file: ${problem}`;
+  notice.textContent = problem;
   Object.assign(notice.style, {
     position: "fixed",
     inset: "auto 16px 16px 16px",

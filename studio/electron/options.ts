@@ -1,6 +1,7 @@
 import { homedir } from "node:os";
 import { join, resolve } from "node:path";
-import type { DisplayInfo } from "../src/shared/types";
+import type { PlacedDisplay } from "./assign-displays";
+import type { OutputStatus } from "./outputs";
 
 export const APP_NAME = "StarSpace Studio";
 
@@ -41,9 +42,10 @@ export interface AppStatus {
   updated: string;
   running: boolean;
   pid: number;
+  /** Everything that is wrong now, in plain words. Null means the settings are in use and every output has its picture. */
   problem: string | null;
-  displays: DisplayInfo[];
-  outputs: { projectorId: string; displayId: number; connected: boolean }[];
+  displays: PlacedDisplay[];
+  outputs: OutputStatus[];
 }
 
 export const statusPath = (settingsPath: string) => `${settingsPath}.status`;

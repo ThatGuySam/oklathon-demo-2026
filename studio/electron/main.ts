@@ -7,8 +7,10 @@ import { forWindow, fromWindow, ORIGIN, pathToUrl } from "./media-url";
 import { type AppStatus, APP_NAME, type Options, parseOptions, statusPath } from "./options";
 import { listDisplays, Outputs } from "./outputs";
 import { registerScheme, serveApp } from "./protocol";
+import { reloadAfterCrash } from "./revive";
 import { runSelfTest, writeSelfTestSettings } from "./self-test";
 import { SettingsStore, writeAtomic } from "./settings-store";
+import { x11Restart } from "./window-system";
 
 const RELAYED = new Set(["frame", "people", "clock"]);
 
@@ -19,6 +21,10 @@ try {
   console.error((error as Error).message);
   process.exit(2);
 }
+
+// Takes the place of this process, so the terminal, the exit code and an AppImage's files all stay as they are.
+const again = x11Restart([process.execPath, ...process.argv.slice(1)]);
+if (again) process.execve?.(process.execPath, again, process.env);
 
 app.setName(APP_NAME);
 // A self-test gets its own profile, so it never touches a running show or its settings.
@@ -36,15 +42,8 @@ if (options.selfTest) {
   // They have no camera either. Chromium can stand in with a moving test picture, or with a file if one is given.
   app.commandLine.appendSwitch("use-fake-device-for-media-stream");
 }
-// Wayland does not let an app choose which display its window is on. XWayland does.
-if (
-  process.platform === "linux" &&
-  process.env.WAYLAND_DISPLAY &&
-  process.env.DISPLAY &&
-  !app.commandLine.hasSwitch("ozone-platform")
-) {
-  app.commandLine.appendSwitch("ozone-platform", "x11");
-}
+// Chromium can refuse WebGL to a page after the graphics driver resets. The show has to get its pictures back.
+app.commandLine.appendSwitch("disable-domain-blocking-for-3d-apis");
 
 // The self-test edits and deletes its settings file, so it only ever works on a copy.
 const settingsPath = options.selfTest
@@ -68,7 +67,7 @@ const chosenVideos = new Set<string>();
 const outputs = new Outputs(
   () => control,
   webPreferences,
-  () => writeStatus(true),
+  report,
 );
 
 const store = new SettingsStore(settingsPath, {
@@ -80,10 +79,7 @@ const store = new SettingsStore(settingsPath, {
     broadcast("settings", forWindow(settings), from);
     afterSettings(settings);
   },
-  onProblem: () => {
-    showProblem();
-    writeStatus(true);
-  },
+  onProblem: report,
 });
 
 function appWindows(): BrowserWindow[] {
@@ -101,11 +97,35 @@ function afterSettings(settings: Settings): void {
   showProblem();
 }
 
+let controlCrashed = false;
+let everDrew = false;
+
+const allProblems = (): string[] => [
+  ...(store.problem ? [`Settings file: ${store.problem}`] : []),
+  ...(controlCrashed ? ["The control window crashed. The app is opening it again."] : []),
+  ...outputs.problems(),
+];
+
+/** Tells the person at the controls and anyone who reads the status file. */
+function report(): void {
+  // After a few crashes of the graphics driver, Chromium gives up on it, and later closes the whole app. Once an output
+  // has drawn, the driver is known to work, so it is worth trying again every time.
+  if (!everDrew && outputs.describe().some(({ picture }) => picture === "ok")) {
+    everDrew = true;
+    app.commandLine.appendSwitch("disable-gpu-process-crash-limit");
+  }
+  showProblem();
+  writeStatus(true);
+}
+
 function showProblem(): void {
   if (!control || control.isDestroyed()) return;
-  control.setTitle(store.problem ? `${APP_NAME}: problem in the settings file` : APP_NAME);
+  const title = store.problem ? "problem in the settings file" : outputs.problems().length > 0 ? "problem with an output" : null;
+  control.setTitle(title ? `${APP_NAME}: ${title}` : APP_NAME);
+  // The panel already explains a number that is still being typed.
+  const shown = allProblems().slice(store.problem && store.typedHere ? 1 : 0);
   // With the controls hidden, this window may itself be on the wall. The title and status file still say what is wrong.
-  control.webContents.send("problem", store.current?.view.hideControls ? null : store.problem);
+  control.webContents.send("problem", store.current?.view.hideControls || shown.length === 0 ? null : shown.join(" "));
 }
 
 let statusWrite: Promise<unknown> = Promise.resolve();
@@ -118,7 +138,7 @@ function writeStatus(running: boolean): void {
     updated: new Date().toISOString(),
     running,
     pid: process.pid,
-    problem: store.problem,
+    problem: allProblems().join(" ") || null,
     displays: listDisplays(),
     outputs: outputs.describe(),
   };
@@ -220,7 +240,22 @@ function openControl(): BrowserWindow {
   });
   control = window;
   window.on("page-title-updated", (event) => event.preventDefault());
-  window.webContents.on("did-finish-load", showProblem);
+  window.webContents.on("did-finish-load", () => {
+    const back = controlCrashed;
+    controlCrashed = false;
+    if (back) report();
+    else showProblem();
+  });
+  reloadAfterCrash(window, () => {
+    controlCrashed = true;
+    writeStatus(true);
+  });
+  window.webContents.on("before-input-event", (event, input) => {
+    // The window system may leave the keyboard with this window although an output covers it.
+    if (input.type !== "keyDown" || input.key !== "Escape" || !outputs.coversControl()) return;
+    event.preventDefault();
+    setImmediate(() => outputs.closeAll());
+  });
   window.on("closed", () => {
     control = null;
     outputs.closeAll();
@@ -255,17 +290,22 @@ async function start(): Promise<void> {
   screen.on("display-removed", displaysChanged);
   screen.on("display-metrics-changed", displaysChanged);
 
+  app.on("child-process-gone", (_event, { type }) => {
+    // The pages hear about a lost graphics process a moment later.
+    if (type === "GPU") setTimeout(() => void outputs.look(), 250);
+  });
+
   const window = openControl();
   store.watch();
   writeStatus(true);
 
   if (options.selfTest) {
-    const passed = await runSelfTest({ folder: options.selfTest, control: window, outputs, store });
+    const outcome = await runSelfTest({ folder: options.selfTest, control: window, outputs, store });
     outputs.closeAll();
     await store.stop();
     writeStatus(false);
     await statusWrite;
-    app.exit(passed ? 0 : 1);
+    app.exit({ passed: 0, failed: 1, "not tested": 3 }[outcome]);
   }
 }
 

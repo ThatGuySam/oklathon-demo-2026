@@ -3,6 +3,7 @@ import {
   CONTRAST_LEVELS, RATING_FLOORS, defaultSite, largestPicture, moonPosition, pictureLight, projectorLux, siteDefaults, skyLight, sunPosition,
   sunTimes, verdict, wallLux, wallReflectance,
 } from "./index";
+import { shadowReach, sunlitGroundShare } from "./ambient";
 import { exampleConditions, exampleRow, exampleSpec } from "./example";
 import { daylight } from "./sky-table";
 import { localToUtc } from "./time";
@@ -197,6 +198,20 @@ describe("wall", () => {
     expect(wallLux(at("2027-04-17", "17:10"), "front").sun).toBe(0);
     expect(wallLux(at("2027-04-17", "18:31"), "front").sun).toBe(0);
   });
+  test("the ground's shadow grows slowly, so no light jumps when the sun passes behind the wall", () => {
+    const front = defaultSite.walls.front;
+    // At 19:00 the sun is 12.2 degrees up and 4.5 degrees behind the wall: the canopy, then 8.4 / tan 12.2 x sin 4.5.
+    const { direction } = sunPosition("2027-04-17", "19:00");
+    expect(shadowReach(direction, { ...front, canopy: null })).toBeCloseTo(3.05, 0);
+    expect(shadowReach(direction, front)).toBeCloseTo(2.3 + 3.05, 0);
+    expect(sunlitGroundShare(sunPosition("2027-04-17", "13:30").direction, front)).toBe(1);
+    expect(sunlitGroundShare(sunPosition("2027-04-17", "21:00").direction, front)).toBe(0);
+    for (let minute = 17 * 60 + 5; minute < 19 * 60; minute++) {
+      const lux = [minute, minute + 1].map((m) => wallLux(at("2027-04-17", `${Math.floor(m / 60)}:${String(m % 60).padStart(2, "0")}`), "front").total);
+      expect(lux[1]!).toBeLessThan(lux[0]!);
+      expect(lux[1]! / lux[0]!).toBeGreaterThan(0.93);
+    }
+  });
   test("a wet wall reflects half as much, and the contrast stays the same", () => {
     const wet = { ...exampleConditions, wetGround: true };
     expect(siteDefaults).toMatchObject({ streetLux: 10, wallReflectance: 0.25 });
@@ -289,6 +304,38 @@ describe("verdict", () => {
     const before = `${String(Math.floor(minute / 60)).padStart(2, "0")}:${String(minute % 60).padStart(2, "0")}`;
     expect(["good", "excellent"]).toContain(verdict({ ...dim, time: earliestGood! }, "front", exampleRow(3)).rating);
     expect(["good", "excellent"]).not.toContain(verdict({ ...dim, time: before }, "front", exampleRow(3)).rating);
+  });
+  test("a dark part is named, and a soft edge beside it is not called faint", () => {
+    const [left, right] = exampleRow(2);
+    const half = verdict(exampleConditions, "front", [left!, { ...right!, setup: { ...right!.setup, enabled: false } }]);
+    expect(half.partlyDark).toBe(true);
+    expect(half.warnings).toEqual(["The right half of the wall has no picture."]);
+    expect(verdict(exampleConditions, "front", [left!, left!]).warnings).toEqual(["The right half of the wall has no picture."]);
+    expect(verdict(exampleConditions, "front", [exampleRow(3)[0]!]).warnings).toEqual(["The right two thirds of the wall have no picture."]);
+    expect(verdict(exampleConditions, "front", [exampleRow(3)[1]!]).warnings).toEqual(["The left third of the wall has no picture.", "The right third of the wall has no picture."]);
+    expect(verdict(exampleConditions, "front", exampleRow(2))).toMatchObject({ partlyDark: false, warnings: [] });
+  });
+  test("an image that is too low leaves the top dark", () => {
+    const [one] = exampleRow(1);
+    const low = { ...one!, setup: { ...one!.setup, target: [one!.setup.target[0], -2, 0] as [number, number, number] } };
+    expect(verdict(exampleConditions, "front", [low]).warnings[0]).toMatch(/^The top [\d.]+ m of the wall has no picture\.$/);
+  });
+  test("the rating is for the faintest part, not an average", () => {
+    const [left, right] = exampleRow(2);
+    const weak = { ...right!, spec: { ...right!.spec, lumens: 3000 } };
+    const both = verdict(exampleConditions, "front", [left!, weak]), alone = verdict(exampleConditions, "front", [weak]);
+    expect(verdict(exampleConditions, "front", [left!]).rating).toBe("usable");
+    expect(both.contrast).toBeCloseTo(alone.contrast, 1);
+    expect(both.rating).toBe("poor");
+    expect(both.partlyDark).toBe(false);
+    expect(both.warnings[0]).toContain("faintest on the right half of the wall");
+  });
+  test("with the canopy lamps on, turning them off comes first", () => {
+    const lit = { ...exampleConditions, canopyLamps: true };
+    const { text } = verdict(lit, "front", exampleRow(2));
+    expect(text).toContain("Turn off the canopy lamps first.");
+    expect(text).not.toContain("less street light");
+    expect(verdict(exampleConditions, "front", exampleRow(2)).text).not.toContain("lamps");
   });
   test("no projector gives a plain answer", () => {
     expect(verdict(exampleConditions, "front", [])).toMatchObject({ contrast: 1, rating: "washed out", earliestGood: null });

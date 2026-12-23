@@ -1,8 +1,9 @@
+import { usualShare } from "../light";
 import { siteDefaults } from "../light/site";
-import { findProjector, projectors, resolveSpec } from "../projectors";
+import { customProjector, findProjector, projectors, resolveSpec } from "../projectors";
 import { LENGTH, PICTURE_H, onWall } from "../scene/geometry";
 import { cornersFromPosition } from "../scene/optics";
-import type { Corners, ProjectorSetup, Settings, Wall } from "../shared/types";
+import type { Corners, ProjectorSetup, ProjectorSpec, Settings, Wall } from "../shared/types";
 
 /** Two of these light the front wall well after dark. One rates poor. */
 const DEFAULT_MODEL = "panasonic-pt-rz21k";
@@ -28,7 +29,31 @@ export function placeForSlice(setup: ProjectorSetup): ProjectorSetup {
     position: onWall(setup.wall, round(middle * LENGTH), round(width * throwRatio), 2).map(round) as ProjectorSetup["position"],
     target: onWall(setup.wall, round(middle * LENGTH), 0, round(PICTURE_H / 2)).map(round) as ProjectorSetup["target"],
   };
-  return { ...placed, corners: roundCorners(cornersFromPosition(spec, placed) ?? FULL_FRAME) };
+  return { ...placed, corners: calculatedCorners(placed) ?? FULL_FRAME };
+}
+
+/** Output corners worked out from the projector's position, zoom and part of the wall. Null when it points away from the wall. */
+export function calculatedCorners(setup: ProjectorSetup): Corners | null {
+  let spec: ProjectorSpec;
+  try {
+    spec = resolveSpec(setup);
+  } catch {
+    // Only the shape of the picture matters here, so half-typed lumens or zoom must not make the corners look moved.
+    spec = { ...(findProjector(setup.spec) ?? customProjector()), ...setup.custom };
+  }
+  const corners = cornersFromPosition(spec, setup);
+  return corners && corners.flat().every(Number.isFinite) ? roundCorners(corners) : null;
+}
+
+/** True when the corners are not the calculated ones, so somebody moved them to fit the real wall. */
+export function cornersMovedByHand(setup: ProjectorSetup): boolean {
+  const from = calculatedCorners(setup) ?? FULL_FRAME;
+  return setup.corners.some((corner, i) => corner.some((value, k) => Math.abs(value - from[i]![k]!) > 2e-4));
+}
+
+/** Corners moved by hand stay through any other edit. Calculated ones follow it. */
+export function keepHandCorners(before: ProjectorSetup, after: ProjectorSetup): ProjectorSetup {
+  return { ...after, corners: cornersMovedByHand(before) ? before.corners : (calculatedCorners(after) ?? after.corners) };
 }
 
 export function roundCorners(c: Corners): Corners {
@@ -41,23 +66,41 @@ function newProjector(id: string, wall: Wall, slice: [number, number], like?: Pr
   const listed = findProjector(DEFAULT_MODEL) ?? projectors[0];
   const base: ProjectorSetup = {
     id, spec: listed?.id ?? "custom", enabled: true, wall, position: [0, 2, 30], target: [0, 4, 0],
-    throwRatio: listed?.throwMin ?? 1, lightLoss: 0.65, slice, overlap: 0.1, displayId: null, displayLabel: "", corners: FULL_FRAME,
+    throwRatio: listed?.throwMin ?? 1, lightLoss: usualShare(listed ?? { light: "unknown" }), slice, overlap: 0.1, displayId: null, displayLabel: "", corners: FULL_FRAME,
     ...(listed ? {} : { custom: {} }),
   };
   if (!like) return placeForSlice(base);
-  return placeForSlice({ ...base, spec: like.spec, throwRatio: like.throwRatio, lightLoss: like.lightLoss, ...(like.custom ? { custom: { ...like.custom } } : {}) });
+  const model = { spec: like.spec, throwRatio: like.throwRatio, lightLoss: like.lightLoss, ...(like.custom ? { custom: { ...like.custom } } : {}) };
+  try {
+    return placeForSlice({ ...base, ...model });
+  } catch {
+    // The copied numbers cannot be used yet. The panel says why, and this keeps them there to be mended.
+    return { ...placeForSlice(base), ...model };
+  }
 }
 
-/** One covers the front. Two share it. Three add the side wall. Models and screens already chosen are kept. */
-export function withCount(current: ProjectorSetup[], count: 1 | 2 | 3): ProjectorSetup[] {
-  const layout: [Wall, [number, number]][] = count === 1
-    ? [["front", [0, 1]]]
-    : [["front", [0, 0.5]], ["front", [0.5, 1]], ...(count === 3 ? [["east", [0, 1]] as [Wall, [number, number]]] : [])];
-  return layout.map(([wall, slice], i) => {
+/** Where three projectors go. Three side by side are the brightest choice for the front wall. */
+export type Layout = "front" | "side";
+
+export const layoutOf = (list: ProjectorSetup[]): Layout => (list.length === 3 && list.some((p) => p.wall === "east") ? "side" : "front");
+
+/** One covers the front. Two share it. Three share it too, or the third takes the side wall. Models, screens and corners moved by hand are kept. */
+export function withCount(current: ProjectorSetup[], count: 1 | 2 | 3, layout: Layout = "front"): ProjectorSetup[] {
+  const side = count === 3 && layout === "side", across = side ? 2 : count;
+  const ids = current.map((p) => p.id);
+  return Array.from({ length: count }, (_, i) => {
+    const east = side && i === 2;
     const old = current[i];
-    const made = newProjector(old?.id ?? `projector-${i + 1}`, wall, slice, old ?? current[0]);
-    return old ? { ...made, displayId: old.displayId, displayLabel: old.displayLabel } : made;
+    if (!old) ids.push(unusedId(ids, i));
+    const made = newProjector(ids[i]!, east ? "east" : "front", east ? [0, 1] : [i / across, (i + 1) / across], old ?? current[0]);
+    return old ? { ...keepHandCorners(old, made), displayId: old.displayId, displayLabel: old.displayLabel } : made;
   });
+}
+
+function unusedId(ids: string[], index: number): string {
+  let n = index + 1;
+  while (ids.includes(`projector-${n}`)) n++;
+  return `projector-${n}`;
 }
 
 export function defaultSettings(): Settings {

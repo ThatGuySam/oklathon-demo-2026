@@ -5,11 +5,16 @@ import type { Settings } from "../src/shared/types";
 import { listDisplays, type Outputs } from "./outputs";
 import { sampleSettings } from "./sample-settings";
 import type { SettingsStore } from "./settings-store";
+import { x11Restart } from "./window-system";
 
 const PAINT_MS = 45_000;
-const WHOLE_TEST_MS = 420_000;
+const WHOLE_TEST_MS = 840_000;
 /** Loading the pose model without a graphics card is slow. */
-const TRACKING_MS = 120_000;
+const TRACKING_MS = 360_000;
+/** The page gets its own time to recover, then the app loads it again. */
+const RECOVER_MS = 90_000;
+/** Enough for Chromium to give up on the graphics driver, if the app let it. */
+const GRAPHICS_KILLS = 5;
 /** Paths inside the resources folder, or beside the app on Windows and Linux. */
 const NOTICES = [
   "LICENSE.electron.txt",
@@ -25,7 +30,11 @@ interface Shot {
   painted: boolean;
 }
 
+/** "not tested" means that nothing went wrong, but this computer has no graphics, so nobody knows if the app can draw. */
+export type Outcome = "passed" | "failed" | "not tested";
+
 interface Result {
+  outcome: Outcome;
   passed: boolean;
   version: string;
   platform: string;
@@ -33,13 +42,23 @@ interface Result {
   electron: string;
   displays: ReturnType<typeof listDisplays>;
   outputs: ReturnType<Outputs["describe"]>;
+  /** What draws the pictures. Null when this computer has no WebGL 2. */
+  graphics: string | null;
+  /** On Linux, the --ozone-platform in use. */
+  windowSystem: string | null;
   screenshots: Shot[];
+  /** Milliseconds until every output had its picture again after the graphics process was killed for the last time. */
+  graphicsRecoveryMs: number | null;
+  /** Milliseconds until the control page worked again after it was made to crash. */
+  controlRecoveryMs: number | null;
   /** Milliseconds from an outside edit to the app using it. */
   goodEditMs: number | null;
   badEditKeptSettings: boolean;
   deletedFileKeptSettings: boolean;
   relayWorks: boolean;
   escapeCloses: boolean;
+  /** Escape in the control window while an output covers it. Null when nothing covers it. */
+  escapeUnderOutput: boolean | null;
   /** The built-in video played and jumped to another time. */
   videoPlays: boolean;
   /** What the body tracker reported once the pose model had looked at camera pictures. */
@@ -47,6 +66,8 @@ interface Result {
   /** Notices found in the package. Null when the app runs from source. */
   licences: string[] | null;
   problems: string[];
+  /** Checks that this computer could not do. */
+  notTested: string[];
 }
 
 const wait = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
@@ -62,6 +83,16 @@ async function until(test: () => boolean, ms: number): Promise<number | null> {
 
 export async function writeSelfTestSettings(path: string): Promise<void> {
   await writeFile(path, `${JSON.stringify(sampleSettings(), null, 2)}\n`);
+}
+
+/** The share of pixels that are clearly brighter than black. */
+function litShare(image: NativeImage): number {
+  const pixels = image.toBitmap();
+  let lit = 0;
+  for (let at = 0; at + 4 <= pixels.length; at += 4) {
+    if ((pixels[at] ?? 0) + (pixels[at + 1] ?? 0) + (pixels[at + 2] ?? 0) > 30) lit++;
+  }
+  return pixels.length < 4 ? 0 : lit / (pixels.length / 4);
 }
 
 function hasPicture(image: NativeImage): boolean {
@@ -95,16 +126,21 @@ async function capture(window: BrowserWindow, name: string, folder: string): Pro
   return { name, file, ...image.getSize(), painted: true };
 }
 
+/** Set while the test breaks something on purpose, and when there are no graphics to complain about. */
+const expected = { crash: false, graphics: false };
+const ABOUT_GRAPHICS = /webgl|graphics|3D pictures/i;
+
 function collectProblems(window: BrowserWindow, name: string, problems: string[]): void {
   window.webContents.on("console-message", (event) => {
     // MediaPipe's WebAssembly writes its notes and warnings to the error log. "INFO:" and "W0000" mark them.
+    if (expected.graphics && ABOUT_GRAPHICS.test(event.message)) return;
     if (event.level === "error" && !/^(INFO: |[IW]\d{4} )/.test(event.message)) problems.push(`${name}: ${event.message}`);
   });
   window.webContents.on("did-fail-load", (_event, code, text, address) => {
     problems.push(`${name}: could not load ${address}: ${text} (${code})`);
   });
   window.webContents.on("render-process-gone", (_event, details) => {
-    problems.push(`${name}: the page crashed: ${details.reason}`);
+    if (!expected.crash) problems.push(`${name}: the page crashed: ${details.reason}`);
   });
   window.webContents.on("preload-error", (_event, _path, error) => {
     problems.push(`${name}: preload failed: ${error.message}`);
@@ -114,14 +150,16 @@ function collectProblems(window: BrowserWindow, name: string, problems: string[]
 const loaded = (window: BrowserWindow) =>
   until(() => !window.webContents.isLoading() && window.webContents.getURL() !== "", PAINT_MS);
 
+let relays = 0;
 async function testRelay(from: BrowserWindow, to: BrowserWindow): Promise<boolean> {
+  const mark = ++relays;
   await to.webContents.executeJavaScript(
-    `window.studio.on("clock", (data) => { if (data && data.selfTest === true) window.__relayed = true; }); 0`,
+    `window.studio.on("clock", (data) => { if (data && data.selfTest === ${mark}) window.__relayed = ${mark}; }); 0`,
   );
-  await from.webContents.executeJavaScript(`window.studio.send("clock", { selfTest: true }); 0`);
+  await from.webContents.executeJavaScript(`window.studio.send("clock", { selfTest: ${mark} }); 0`);
   const started = performance.now();
   while (performance.now() - started < 3000) {
-    if (await to.webContents.executeJavaScript("window.__relayed === true")) return true;
+    if (await to.webContents.executeJavaScript(`window.__relayed === ${mark}`)) return true;
     await wait(20);
   }
   return false;
@@ -159,6 +197,95 @@ async function testTracking(control: BrowserWindow): Promise<{ ok: boolean; text
   return { ok: false, text: text || "no report" };
 }
 
+/** The name of what draws WebGL 2 here, or null when nothing does. A graphics process can need a few tries to start. */
+async function findGraphics(control: BrowserWindow): Promise<string | null> {
+  for (let attempt = 0; attempt < 10; attempt++) {
+    const name = (await control.webContents.executeJavaScript(`(() => {
+      const gl = document.createElement("canvas").getContext("webgl2");
+      if (!gl || gl.isContextLost()) return null;
+      const info = gl.getExtension("WEBGL_debug_renderer_info");
+      return String(gl.getParameter(info ? info.UNMASKED_RENDERER_WEBGL : gl.RENDERER));
+    })()`)) as string | null;
+    if (name !== null) return name;
+    await wait(1000);
+  }
+  return null;
+}
+
+const graphicsProcess = () => app.getAppMetrics().find(({ type }) => type === "GPU")?.pid ?? null;
+
+/** Kills the graphics process a few times in a row, which is what a driver crash looks like, and waits for every output to draw again. */
+async function testGraphicsLoss(outputs: Outputs, folder: string, result: Result): Promise<void> {
+  if (graphicsProcess() === null) {
+    result.notTested.push("Losing the graphics process: this computer runs without one");
+    return;
+  }
+  const waiting: { name: string; window: BrowserWindow; before: number }[] = [];
+  for (const { projectorId } of outputs.describe()) {
+    const window = outputs.windowFor(projectorId);
+    const image = window && (await takePicture(window));
+    if (window) waiting.push({ name: projectorId, window, before: image ? litShare(image) : 0 });
+  }
+  expected.graphics = true;
+  await outputs.look();
+  let killed = 0;
+  let started = performance.now();
+  for (let last: number | null = null; killed < GRAPHICS_KILLS; killed++) {
+    // The next one starts by itself.
+    if ((await until(() => graphicsProcess() !== null && graphicsProcess() !== last, 15_000)) === null) break;
+    last = graphicsProcess();
+    if (last === null) break;
+    started = performance.now();
+    process.kill(last, "SIGKILL");
+    await wait(1000);
+  }
+  if (killed < GRAPHICS_KILLS) result.problems.push(`The graphics process did not start again after it was killed ${killed} times`);
+  // Long enough that no picture from before the crash is left.
+  await wait(1500);
+  for (const { name, window, before } of waiting) {
+    let after = 0;
+    while (performance.now() - started < RECOVER_MS && !window.isDestroyed()) {
+      const image = await takePicture(window);
+      after = image ? litShare(image) : 0;
+      // The test pattern is still, so the picture has to be as bright as it was.
+      if (image && before > 0 && after > before * 0.9) {
+        await writeFile(join(folder, `after-graphics-loss-${name}.png`), image.toPNG());
+        break;
+      }
+      await wait(250);
+    }
+    if (before === 0 || after <= before * 0.9) {
+      result.problems.push(
+        `output ${name}: the picture did not come back after the graphics process stopped. ` +
+          `${Math.round(before * 100)}% of it was lit before and ${Math.round(after * 100)}% after`,
+      );
+    }
+  }
+  result.graphicsRecoveryMs = Math.round(performance.now() - started);
+  await outputs.look();
+  for (const problem of outputs.problems()) result.problems.push(`After the graphics process stopped: ${problem}`);
+  expected.graphics = false;
+}
+
+/** Crashes the control page. The outputs must stay open, and the page must come back and reach them again. */
+async function testControlCrash(control: BrowserWindow, outputs: Outputs, result: Result): Promise<void> {
+  const open = outputs.windows();
+  expected.crash = true;
+  const started = performance.now();
+  const crashed = new Promise((resolve) => control.webContents.once("render-process-gone", resolve));
+  const back = new Promise<boolean>((resolve) => control.webContents.once("did-finish-load", () => resolve(true)));
+  // Not forcefullyCrashRenderer(), because Linux may first spend a minute saving a memory dump of the page.
+  process.kill(control.webContents.getOSProcessId(), "SIGKILL");
+  await Promise.race([crashed, wait(10_000)]);
+  if (!(await Promise.race([back, wait(PAINT_MS).then(() => false)]))) {
+    result.problems.push("control: the page did not come back after a crash");
+  } else if (open[0] && !(await testRelay(control, open[0]))) {
+    result.problems.push("control: after a crash, its messages did not reach the output");
+  } else result.controlRecoveryMs = Math.round(performance.now() - started);
+  if (outputs.windows().length !== open.length) result.problems.push("An output closed when the control page crashed");
+  expected.crash = false;
+}
+
 async function findNotices(): Promise<string[]> {
   const beside = process.platform === "darwin" ? process.resourcesPath : join(process.resourcesPath, "..");
   const found: string[] = [];
@@ -179,6 +306,15 @@ async function check(
   if ((await loaded(control)) === null) problems.push("control: the page did not finish loading");
   const hasBridge: unknown = await control.webContents.executeJavaScript("typeof window.studio === 'object'");
   if (!hasBridge) problems.push("control: window.studio is missing");
+  result.graphics = await findGraphics(control);
+  const canDraw = result.graphics !== null;
+  if (!canDraw) {
+    // The pages complain about this in their own words, which would read as faults of the app.
+    problems.splice(0, problems.length, ...problems.filter((problem) => !ABOUT_GRAPHICS.test(problem)));
+    expected.graphics = true;
+    result.notTested.push("Every picture, body tracking and recovery: this computer has no WebGL 2");
+  }
+  if (x11Restart(process.argv)) problems.push("The app is using Wayland, where it cannot choose a display for each output");
   result.screenshots.push(await capture(control, "control", folder));
 
   const { current } = store;
@@ -197,7 +333,7 @@ async function check(
       continue;
     }
     if ((await loaded(window)) === null) problems.push(`output ${projectorId}: the page did not finish loading`);
-    result.screenshots.push(await capture(window, `output-${projectorId}`, folder));
+    if (canDraw) result.screenshots.push(await capture(window, `output-${projectorId}`, folder));
   }
   result.outputs = outputs.describe();
   for (const shot of result.screenshots) if (!shot.painted) problems.push(`${shot.name}: nothing was painted`);
@@ -234,39 +370,57 @@ async function check(
   for (const { projectorId, displayId } of placements) {
     const bounds = outputs.windowFor(projectorId)?.getBounds();
     const display = screen.getAllDisplays().find(({ id }) => id === displayId)?.bounds;
-    const same = bounds && display && (["x", "y", "width", "height"] as const).every((side) => bounds[side] === display[side]);
+    // With no window manager, Chromium makes a window that fills the display one pixel smaller.
+    const same =
+      bounds && display && (["x", "y", "width", "height"] as const).every((side) => Math.abs(bounds[side] - display[side]) <= 1);
     if (!same) problems.push(`output ${projectorId}: covers ${JSON.stringify(bounds)}, but its display is ${JSON.stringify(display)}`);
   }
 
+  if (canDraw) await testGraphicsLoss(outputs, folder, result);
+  await testControlCrash(control, outputs, result);
+
+  /** The real show, with the camera on. */
+  async function testShow(): Promise<void> {
+    const show = structuredClone(edited);
+    show.view.testPattern = false;
+    show.tracking.enabled = true;
+    await until(() => store.problem === null, 3000);
+    await writeFile(store.path, JSON.stringify(show));
+    if ((await until(() => store.current?.tracking.enabled === true, 3000)) === null) problems.push("The show settings were not read");
+    const tracking = await testTracking(control);
+    result.tracking = tracking.text;
+    if (!tracking.ok) problems.push(`Body tracking did not start: ${tracking.text}`);
+    result.screenshots.push(await capture(control, "show-control", folder));
+    for (const { projectorId } of placements) {
+      const window = outputs.windowFor(projectorId);
+      if (window) result.screenshots.push(await capture(window, `show-output-${projectorId}`, folder));
+    }
+    for (const shot of result.screenshots.slice(-1 - placements.length)) if (!shot.painted) problems.push(`${shot.name}: nothing was painted`);
+    // Stop the camera and the model before the app closes.
+    await writeFile(store.path, original);
+    await until(() => store.current?.tracking.enabled === false, 3000);
+  }
+
   // Before the show starts, because drawing it without a graphics card leaves no time for anything else.
-  const video = await testVideo(first ?? control);
+  // An output that cannot draw is loaded again now and then, which would stop the video.
+  const video = await testVideo(canDraw && first ? first : control);
   result.videoPlays = video === "ok";
   if (!result.videoPlays) problems.push(video);
 
-  // Now the real show, with the camera on.
-  const show = structuredClone(edited);
-  show.view.testPattern = false;
-  show.tracking.enabled = true;
-  await until(() => store.problem === null, 3000);
-  await writeFile(store.path, JSON.stringify(show));
-  if ((await until(() => store.current?.tracking.enabled === true, 3000)) === null) problems.push("The show settings were not read");
-  const tracking = await testTracking(control);
-  result.tracking = tracking.text;
-  if (!tracking.ok) problems.push(`Body tracking did not start: ${tracking.text}`);
-  result.screenshots.push(await capture(control, "show-control", folder));
-  for (const { projectorId } of placements) {
-    const window = outputs.windowFor(projectorId);
-    if (window) result.screenshots.push(await capture(window, `show-output-${projectorId}`, folder));
-  }
-  for (const shot of result.screenshots.slice(-1 - placements.length)) if (!shot.painted) problems.push(`${shot.name}: nothing was painted`);
-  // Stop the camera and the model before the app closes.
-  await writeFile(store.path, original);
-  await until(() => store.current?.tracking.enabled === false, 3000);
+  if (canDraw) await testShow();
 
   if (first && !first.isDestroyed()) {
     first.webContents.sendInputEvent({ type: "keyDown", keyCode: "Escape" });
     result.escapeCloses = (await until(() => !outputs.isOpen, 3000)) !== null;
     if (!result.escapeCloses) problems.push("Escape on an output did not close the outputs");
+  }
+  outputs.closeAll();
+  outputs.openAll(current);
+  if (outputs.coversControl()) {
+    await until(() => outputs.windows().every((window) => window.isVisible()), PAINT_MS);
+    control.webContents.sendInputEvent({ type: "keyDown", keyCode: "Escape" });
+    result.escapeUnderOutput = (await until(() => !outputs.isOpen, 3000)) !== null;
+    if (!result.escapeUnderOutput) problems.push("Escape in the control window did not close the outputs that cover it");
   }
 
   if (app.isPackaged) {
@@ -280,8 +434,9 @@ export async function runSelfTest(input: {
   control: BrowserWindow;
   outputs: Outputs;
   store: SettingsStore;
-}): Promise<boolean> {
+}): Promise<Outcome> {
   const result: Result = {
+    outcome: "failed",
     passed: false,
     version: app.getVersion(),
     platform: process.platform,
@@ -289,16 +444,22 @@ export async function runSelfTest(input: {
     electron: process.versions.electron ?? "",
     displays: listDisplays(),
     outputs: [],
+    graphics: null,
+    windowSystem: process.platform === "linux" ? app.commandLine.getSwitchValue("ozone-platform") || "not set" : null,
     screenshots: [],
+    graphicsRecoveryMs: null,
+    controlRecoveryMs: null,
     goodEditMs: null,
     badEditKeptSettings: false,
     deletedFileKeptSettings: false,
     relayWorks: false,
     escapeCloses: false,
+    escapeUnderOutput: null,
     videoPlays: false,
     tracking: null,
     licences: null,
     problems: [],
+    notTested: [],
   };
   await mkdir(input.folder, { recursive: true });
   try {
@@ -311,8 +472,9 @@ export async function runSelfTest(input: {
   } catch (error) {
     result.problems.push((error as Error).message);
   }
-  result.passed = result.problems.length === 0;
+  result.outcome = result.problems.length > 0 ? "failed" : result.graphics === null ? "not tested" : "passed";
+  result.passed = result.outcome === "passed";
   await writeFile(join(input.folder, "result.json"), `${JSON.stringify(result, null, 2)}\n`);
   console.log(JSON.stringify(result, null, 2));
-  return result.passed;
+  return result.outcome;
 }

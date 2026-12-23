@@ -1,5 +1,5 @@
 import "../ui/style.css";
-import { verdict } from "../light";
+import { verdict, type Verdict } from "../light";
 import { resolveSpec } from "../projectors";
 import { createScene, type Overlay, type ViewName } from "../scene";
 import type { Corners, Person, Settings, Wall } from "../shared/types";
@@ -8,9 +8,9 @@ import { cornerHandles } from "../ui/corners";
 import { dayBar } from "../ui/day";
 import { button, choice, h, toggle } from "../ui/dom";
 import { heatLayer } from "../ui/heatmap";
-import { createPanel, type TrackingView, type Verdict } from "../ui/panel";
+import { createPanel, type TrackingView } from "../ui/panel";
 import { roundCorners, withCount } from "./defaults";
-import { sendFrame, type Flash } from "./link";
+import { onReport, sendFrame, type Flash } from "./link";
 import { Picture } from "./picture";
 import { Play } from "./play";
 import { pretendDancer } from "./pretend";
@@ -26,7 +26,7 @@ const root = document.documentElement;
 const stage = document.querySelector<HTMLElement>("#stage")!;
 const canvas = document.querySelector<HTMLCanvasElement>("#scene")!;
 
-const picture = new Picture(() => panel.notice(picture.problem));
+const picture = new Picture(() => panel.notice("video", picture.problem));
 let flash: Flash = null;
 const studio = openScene();
 
@@ -52,7 +52,7 @@ const panel = createPanel(store, {
     const opened = await window.studio.openOutputs();
     return opened.length === 0 ? "No projector is on, so nothing was sent." : `Sending to ${opened.length} ${opened.length === 1 ? "screen" : "screens"}. Press Escape on a screen to stop.`;
   },
-  closeOutputs: async () => { await window.studio?.closeOutputs(); panel.notice(null); },
+  closeOutputs: async () => { await window.studio?.closeOutputs(); panel.notice("screens", null); },
   openWindow: (id) => {
     void store.save();
     window.open(`output.html?projector=${encodeURIComponent(id)}&edit`, `output-${id}`, "width=1280,height=800");
@@ -132,15 +132,21 @@ function apply(settings: Settings): void {
 function judge(): void {
   judging = undefined;
   const { projectors: list, conditions } = store.current;
-  const usable = list.flatMap((setup) => {
+  const broken: string[] = [];
+  const usable = list.flatMap((setup, index) => {
     if (!setup.enabled) return [];
-    try { return [{ setup, spec: resolveSpec(setup) }]; } catch { return []; }
+    try {
+      return [{ setup, spec: resolveSpec(setup) }];
+    } catch (error) {
+      broken.push(`Projector ${index + 1} is on but cannot be used. ${message(error).replace(/^Projector \S+ cannot be used\. /, "")}`);
+      return [];
+    }
   });
   const walls = [...new Set(usable.map((p) => p.setup.wall))].sort((a) => (a === "front" ? -1 : 1));
   try {
     const verdicts: { wall: Wall; verdict: Verdict }[] = walls.map((wall) => ({ wall, verdict: verdict(conditions, wall, usable) }));
     earliest = verdicts[0]?.verdict.earliestGood ?? null;
-    panel.result(verdicts, store.problem);
+    panel.result(verdicts, store.problem, broken);
     day.update(store.current, earliest);
   } catch (error) {
     panel.result([], message(error));
@@ -160,6 +166,8 @@ let trackingOn = false;
 function setTrack(next: Partial<TrackingView>): void {
   track = { ...track, ...next };
   panel.tracking(track);
+  // The advice to turn on the camera is out of date once the camera runs.
+  if (track.state === "searching" || track.state === "tracking") panel.notice("camera", null);
 }
 
 function receivePeople(next: Person[]): void {
@@ -182,7 +190,12 @@ async function setTracking(on: boolean): Promise<void> {
       setup: store.current.tracking,
       modelBaseUrl: "./tracking",
       onPeople: (next) => { if (!track.pretend) receivePeople(next); },
-      onStatus: ({ state, fps, message: text }) => setTrack({ state, fps, message: text }),
+      onStatus: ({ state, fps, message: text }) => {
+        const camera = track.state !== "searching" && track.state !== "tracking" && (state === "searching" || state === "tracking");
+        setTrack({ state, fps, message: text });
+        // Camera names appear once permission is given, and a camera may have come back.
+        if (camera) void listCameras();
+      },
     });
     if (!trackingOn) return;
     await tracker.start();
@@ -192,16 +205,20 @@ async function setTracking(on: boolean): Promise<void> {
   }
 }
 
+navigator.mediaDevices?.addEventListener("devicechange", () => void listCameras());
+
 async function listCameras(): Promise<void> {
   const devices = await navigator.mediaDevices.enumerateDevices();
-  setTrack({ cameras: devices.filter((d) => d.kind === "videoinput" && d.label).map((d) => d.label) });
+  const cameras = devices.filter((d) => d.kind === "videoinput" && d.label).map((d) => d.label);
+  if (cameras.join() !== track.cameras.join()) setTrack({ cameras });
 }
 
 function markWall(): void {
   if (!tracker?.video.videoWidth) {
-    panel.notice("Turn on the camera first. Then mark the wall.");
+    panel.notice("camera", "Turn on the camera first. Then mark the wall.");
     return;
   }
+  panel.notice("camera", null);
   const view = h("canvas", { width: tracker.video.videoWidth, height: tracker.video.videoHeight });
   const frame = h("div", { class: "camera-frame" }, view);
   const said = h("p", { class: "note", aria: { role: "status" } }, "Sending to a projector already? Find it for me turns the wall black, then white, for about two seconds.");
@@ -345,9 +362,27 @@ if (Number.isFinite(seek)) picture.video.addEventListener("loadeddata", () => { 
 
 canvas.addEventListener("webglcontextlost", () => {
   console.error("The graphics card stopped drawing.");
-  panel.notice("The graphics card stopped drawing. If the view does not come back, restart the app.");
+  panel.notice("graphics", "The graphics card stopped drawing. If the view does not come back, restart the app.");
 });
-canvas.addEventListener("webglcontextrestored", () => panel.notice(picture.problem));
+canvas.addEventListener("webglcontextrestored", () => {
+  picture.redraw();
+  studio.restore(store.current);
+  panel.notice("graphics", null);
+});
+
+const backTimers = new Map<string, ReturnType<typeof setTimeout>>();
+onReport(({ projectorId, picture: state }) => {
+  const number = store.current.projectors.findIndex((p) => p.id === projectorId) + 1;
+  if (number === 0) return;
+  const about = `output ${projectorId}` as const;
+  clearTimeout(backTimers.get(projectorId));
+  panel.notice(about, state === "lost"
+    ? `Projector ${number} went black because the graphics card restarted. The picture should come back by itself.`
+    : `Projector ${number} went black when the graphics card restarted. The picture is back. Check it on the wall.`);
+  if (state === "back") backTimers.set(projectorId, setTimeout(() => panel.notice(about, null), 60_000));
+  // A window that dies while its picture is gone cannot say so. Its last report must not stay up for ever.
+  else backTimers.set(projectorId, setTimeout(() => panel.notice(about, null), 30_000));
+});
 
 let last = performance.now();
 let drawn = 0;
@@ -382,7 +417,7 @@ requestAnimationFrame(frame);
 
 function fromAddress(draft: Settings): void {
   const count = Number(params.get("count") ?? 2);
-  if (count === 1 || count === 2 || count === 3) draft.projectors = withCount(draft.projectors, count);
+  if (count === 1 || count === 2 || count === 3) draft.projectors = withCount(draft.projectors, count, params.get("layout") === "side" ? "side" : "front");
   draft.conditions.time = params.get("time") ?? draft.conditions.time;
   draft.conditions.date = params.get("date") ?? draft.conditions.date;
   draft.conditions.canopyLamps = params.has("lamps");

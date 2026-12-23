@@ -1,8 +1,16 @@
 // Prints the tables in docs/research/projectors/memo.md: bun src/light/table.ts
 import { findProjector, projectors } from "../projectors";
 import type { ProjectorSpec } from "../shared/types";
-import { LIGHT_SHARE, exampleConditions, rowOf } from "./example";
-import { defaultSite, largestPicture, pictureLight, projectorLux, sunPosition, sunTimes, verdict, wallLux, RATING_FLOORS } from "./index";
+import { withCount } from "../renderer/defaults";
+import { LIGHT_SHARE, exampleConditions, usualShare as share } from "./example";
+import { defaultSite, largestPicture, pictureLight, projectorLux, sunPosition, sunTimes, verdict, wallLux, RATING_FLOORS, type Projector } from "./index";
+
+/** Side by side on the front wall, placed by the same code as the app's One, Two and Three buttons, so the memo and the app agree. */
+const rowOf = (spec: ProjectorSpec, count: 1 | 2 | 3, lightLoss: number): Projector[] => {
+  const [first] = withCount([], 1);
+  return withCount([{ ...first!, spec: spec.id, throwRatio: spec.throwMin, lightLoss }], count).map((setup) => ({ spec, setup }));
+};
+const COUNTS = [1, 2, 3] as const;
 
 /** Share of full light on 100-120 V, only where the maker states it. 0 means the maker lists 200-240 V only. See each model's notes and sources. */
 const ON_120_V: Record<string, number> = {
@@ -22,7 +30,6 @@ const model = (id: string): ProjectorSpec => {
   return spec;
 };
 const nameOf = (spec: ProjectorSpec) => spec.model.replace(/ \(.*/, "");
-const share = (spec: ProjectorSpec) => (spec.light === "lamp" ? LIGHT_SHARE.usedLamp : LIGHT_SHARE.newerLaser);
 const row = (cells: (string | number)[]) => console.log(`| ${cells.join(" | ")} |`);
 const table = (title: string, heads: string[]) => {
   console.log(`\n### ${title}\n`);
@@ -33,7 +40,7 @@ const dimmed = (spec: ProjectorSpec, by: number): ProjectorSpec => ({ ...spec, l
 
 const [small, large, borrowed] = [model("panasonic-pt-rz21k"), model("panasonic-pt-rz31k"), model("epson-eb-2250u")];
 const setups: [string, ReturnType<typeof rowOf>][] = [
-  ...[small, large].flatMap((spec) => [1, 2, 3].map((n): [string, ReturnType<typeof rowOf>] => [`${n} × ${nameOf(spec)}`, rowOf(spec, n, share(spec))])),
+  ...[small, large].flatMap((spec) => COUNTS.map((n): [string, ReturnType<typeof rowOf>] => [`${n} × ${nameOf(spec)}`, rowOf(spec, n, share(spec))])),
   [`1 × ${nameOf(borrowed)}`, rowOf(borrowed, 1, share(borrowed))],
 ];
 const evening = (time: string, streetLux = exampleConditions.streetLux) => ({ ...exampleConditions, time, streetLux });
@@ -78,14 +85,14 @@ for (const spec of projectors.filter(({ lumens }) => lumens >= 19_000)) {
   const low = ON_120_V[spec.id];
   row([
     `${spec.brand} ${nameOf(spec)}`, `${spec.lumens.toLocaleString("en-US")} ${spec.lumensBasis}`,
-    ...[1, 2, 3].map((n) => cell("22:00", rowOf(spec, n, share(spec)))),
+    ...COUNTS.map((n) => cell("22:00", rowOf(spec, n, share(spec)))),
     low === undefined ? "less, no figure" : low === 0 ? "does not run" : Math.round(spec.lumens * low).toLocaleString("en-US"),
     low ? cell("22:00", rowOf(dimmed(spec, low), 3, share(spec))) : "-",
   ]);
 }
 
 table("Rated lumens each needs at 22:00, 65% of light arriving", ["Projectors", "Usable", "Good"]);
-for (const n of [1, 2, 3]) {
+for (const n of COUNTS) {
   // Contrast rises with lumens, so halve the gap until it is found.
   const need = (floor: number) => {
     let low = 0, high = 1e6;

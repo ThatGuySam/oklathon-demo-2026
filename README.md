@@ -7,7 +7,15 @@
 
 StarSpace is an Unreal Engine 5.9 app. It runs on **macOS only** today. The building is estimated from photos, and nothing has been measured with a projector or at the venue yet.
 
-## Download
+## StarSpace Studio, for Windows, Mac and Linux
+
+[StarSpace Studio](docs/studio/README.md) is the newest app here. It simulates one to three real projectors on the building at any date and time, says whether they are bright enough, sends the show to several displays, and lets people play with it through a camera.
+
+![StarSpace Studio showing the building at 8:45 pm](docs/studio/images/studio-evening.jpg)
+
+The Unreal app described below is separate and runs on Macs only.
+
+## Download the Unreal app
 
 [Releases](https://github.com/ThatGuySam/oklathon-demo-2026/releases) have a ready-to-run app for **Apple silicon Macs on macOS 14 or later**. Nothing else has to be installed. Take version 0.1.1 or later, because 0.1.0 came without FFmpeg and cannot play or record video by itself.
 

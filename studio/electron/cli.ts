@@ -65,7 +65,13 @@ export function setAt(settings: Settings, path: string, raw: string): unknown {
   return copy;
 }
 
-async function readSettings(path: string): Promise<Settings> {
+interface Read {
+  settings: Settings;
+  /** Values the simulator refuses. */
+  refused: string[];
+}
+
+async function read(path: string): Promise<Read> {
   let text: string;
   try {
     text = await readFile(path, "utf8");
@@ -74,9 +80,13 @@ async function readSettings(path: string): Promise<Settings> {
     throw new Error(`There is no settings file at ${path}. Start the app once to make it, or pass --settings FILE.`);
   }
   const result = parseSettings(text);
-  if (!result.ok) throw new Error(`${path} has mistakes:\n- ${result.errors.join("\n- ")}`);
-  return result.settings;
+  if (result.ok) return { settings: result.settings, refused: [] };
+  if (result.settings) return { settings: result.settings, refused: result.errors };
+  throw new Error(`${path} has mistakes:\n- ${result.errors.join("\n- ")}`);
 }
+
+/** Printing must still work while a value is refused, or nobody could look for the mistake. */
+const readSettings = async (path: string): Promise<Settings> => (await read(path)).settings;
 
 async function readStatus(settingsPath: string): Promise<AppStatus> {
   let status: AppStatus;
@@ -125,16 +135,22 @@ export async function runCli(args: string[], io: CliIo): Promise<number> {
       return 0;
     }
     if (command === "set" && first !== undefined && second !== undefined && extra.length === 0) {
-      const settings = await readSettings(path);
+      const { settings, refused } = await read(path);
       const result = checkSettings(setAt(settings, first, second));
-      if (!result.ok) throw new Error(`Nothing was changed:\n- ${result.errors.join("\n- ")}`);
-      await writeAtomic(path, `${JSON.stringify(result.settings, null, 2)}\n`);
-      io.out(`${first} = ${JSON.stringify(getAt(result.settings, first))}`);
+      // A file that is already refused may need more than one step to put right.
+      if (!result.ok && (!result.settings || refused.length === 0)) {
+        throw new Error(`Nothing was changed:\n- ${result.errors.join("\n- ")}`);
+      }
+      const next = result.settings as Settings;
+      await writeAtomic(path, `${JSON.stringify(next, null, 2)}\n`);
+      io.out(`${first} = ${JSON.stringify(getAt(next, first))}`);
+      if (!result.ok) throw new Error(`The value was saved, but the file still has mistakes:\n- ${result.errors.join("\n- ")}`);
       return 0;
     }
     if (command === "validate" && second === undefined) {
       const file = first === undefined ? path : resolve(first);
-      await readSettings(file);
+      const { refused } = await read(file);
+      if (refused.length > 0) throw new Error(`${file} has mistakes:\n- ${refused.join("\n- ")}`);
       io.out(`${file} is valid`);
       return 0;
     }

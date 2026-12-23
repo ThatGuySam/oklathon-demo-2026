@@ -29,6 +29,10 @@ The StarSpace editor target runs as a game using the engine Entry map. Runtime g
 
 Read README.md for onboarding, AGENTS.md for contribution rules and docs/research for evidence. Record decisions in docs/decisions. This contract owns operational status.
 
+## StarSpace Studio
+
+`studio/` is an Electron app for Windows, macOS and Linux. See its [guide](docs/studio/README.md) and [plan](docs/plans/2026-12-22-studio.md). To release it: set `version` in `studio/package.json`, push, run the **Studio** workflow by hand on `main`, download its packages, check them with `scripts/studio/checksums.ts`, and create the release from that commit. The workflow never publishes anything itself. The show video lives in the `studio-media-1` pre-release and is checked by SHA-256.
+
 ## Commands and effects
 
 | Command | Effect | Proof |

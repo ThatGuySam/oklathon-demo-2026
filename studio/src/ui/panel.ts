@@ -1,14 +1,12 @@
-import { projectorLux, wallLux, type verdict } from "../light";
+import { projectorLux, shownContrast, usualShare, wallLux, type Verdict } from "../light";
 import { customProjector, findProjector, projectors, resolveSpec } from "../projectors";
-import { ASSUMED_DATE, placeForSlice, roundCorners, withCount } from "../renderer/defaults";
+import { ASSUMED_DATE, calculatedCorners, cornersMovedByHand, keepHandCorners, layoutOf, placeForSlice, withCount, type Layout } from "../renderer/defaults";
 import type { Store } from "../renderer/store";
 import { PROJECTOR_COLOURS } from "../scene";
 import { LENGTH, onWall } from "../scene/geometry";
-import { cornersFromPosition } from "../scene/optics";
 import type { DisplayInfo, ProjectorSetup, ProjectorSpec, Settings, Wall } from "../shared/types";
 import { button, choice, clock, h, numberField, selectField, slider, toggle } from "./dom";
 
-export type Verdict = ReturnType<typeof verdict>;
 export interface TrackingView { message: string; fps: number; state: string; cameras: string[]; pretend: boolean }
 
 export interface PanelActions {
@@ -25,11 +23,15 @@ export interface PanelActions {
 export interface Panel {
   element: HTMLElement;
   rebuild(): void;
-  result(verdicts: { wall: Wall; verdict: Verdict }[], problem: string | null): void;
+  /** `broken` holds a sentence for each projector that is on but has numbers that cannot be used. */
+  result(verdicts: { wall: Wall; verdict: Verdict }[], problem: string | null, broken?: string[]): void;
   tracking(view: TrackingView): void;
   displays(list: DisplayInfo[]): void;
-  notice(text: string | null): void;
+  /** One notice for each subject, so news about one cannot hide or remove another. Null takes it away. */
+  notice(about: NoticeAbout, text: string | null): void;
 }
+
+export type NoticeAbout = "video" | "camera" | "screens" | "graphics" | `output ${string}`;
 
 const WALLS = [["front", "Front wall"], ["east", "East wall"]] as const;
 const SLICES = {
@@ -41,27 +43,33 @@ type SliceName = keyof typeof SLICES;
 export function createPanel(store: Store, actions: PanelActions): Panel {
   const body = h("div", { class: "panel-body" });
   const result = h("div", { class: "result", aria: { live: "polite", atomic: "true" } });
-  const noticeBox = h("p", { class: "notice", hidden: true, aria: { role: "status" } });
+  const noticeBox = h("div", { class: "notice", hidden: true, aria: { role: "status" } });
+  const notices = new Map<NoticeAbout, string>();
   const trackingText = h("p", { class: "note", aria: { role: "status" } });
   const problemBoxes = new Map<string, HTMLElement>();
   /** Brings a card's headings and zoom range up to date while someone types, without replacing the box they type in. */
   const refresh = new Map<string, () => void>();
   const openDetails = new Set<string>();
+  /** Projectors taken away by choosing a smaller number, so choosing a larger one brings back their model and corners. */
+  let parked: ProjectorSetup[] = [];
   let displays: DisplayInfo[] = [];
   let track: TrackingView = { message: "Tracking is off.", fps: 0, state: "off", cameras: [], pretend: false };
 
   const element = h("aside", { class: "panel", aria: { label: "Controls" } },
     h("header", {}, h("h1", {}, "StarSpace Studio"), button("Hide controls", actions.hide, { class: "quiet" })),
-    result, noticeBox, body);
+    // Both stay in view while the rest scrolls, because a notice often answers a button far down the panel.
+    h("div", { class: "status" }, result, noticeBox), body);
 
   const change = store.change.bind(store);
   /** For edits that change which controls exist. */
   const reshape = (edit: (draft: Settings) => void): void => { change(edit); rebuild(); };
-  const editProjector = (id: string, edit: (p: ProjectorSetup) => ProjectorSetup | void, redraw = false): void => {
+  const editProjector = (id: string, edit: (p: ProjectorSetup) => ProjectorSetup | void, redraw = false, keepCorners = true): void => {
     change((draft) => {
       const index = draft.projectors.findIndex((p) => p.id === id);
       const mine = draft.projectors[index];
-      if (mine) draft.projectors[index] = edit(mine) ?? mine;
+      if (!mine) return;
+      const before = structuredClone(mine), after = edit(mine) ?? mine;
+      draft.projectors[index] = keepCorners ? keepHandCorners(before, after) : after;
     });
     if (redraw) rebuild();
     else refresh.get(id)?.();
@@ -69,12 +77,21 @@ export function createPanel(store: Store, actions: PanelActions): Panel {
 
   function projectorSection(settings: Settings): HTMLElement {
     const count = String(Math.min(3, settings.projectors.length)) as "1" | "2" | "3";
+    const arrange = (n: 1 | 2 | 3, layout: Layout) => reshape((d) => {
+      const all = [...d.projectors, ...parked.filter((p) => !d.projectors.some((q) => q.id === p.id))].slice(0, 3);
+      d.projectors = withCount(all, n, layout);
+      parked = all.slice(n);
+    });
     return h("section", {}, h("h2", {}, "Projectors"),
       choice({
         key: "count", label: "How many", value: count, options: [["1", "One"], ["2", "Two"], ["3", "Three"]],
-        onChange: (n) => reshape((d) => { d.projectors = withCount(d.projectors, Number(n) as 1 | 2 | 3); }),
+        onChange: (n) => arrange(Number(n) as 1 | 2 | 3, "front"),
       }),
-      h("p", { class: "note" }, "Two share the front wall. The third takes the east wall. Choosing a number places them again."),
+      count === "3" && choice<Layout>({
+        key: "layout", label: "Where the three go", value: layoutOf(settings.projectors), options: [["front", "All on the front"], ["side", "Two front, one side"]],
+        onChange: (layout) => arrange(3, layout),
+      }),
+      h("p", { class: "note" }, "Three on the front give its brightest picture. Choosing here places them again. Corners you moved by hand stay."),
       ...settings.projectors.map(projectorCard));
   }
 
@@ -87,6 +104,11 @@ export function createPanel(store: Store, actions: PanelActions): Panel {
     dot.style.background = PROJECTOR_COLOURS[index % PROJECTOR_COLOURS.length] ?? "";
     const problems = h("ul", { class: "problems" });
     problemBoxes.set(id, problems);
+    const byHand = h("div", { class: "by-hand", hidden: !cornersMovedByHand(setup) },
+      h("p", { class: "note" }, "Output corners were lined up by hand. They stay as they are when you change other settings, so check them on the wall."),
+      button("Go back to the calculated corners", () => editProjector(id, (p) => {
+        p.corners = calculatedCorners(p) ?? p.corners;
+      }, true, false), { key: k("corners") }));
 
     const models: [string, string][] = projectors.map((p) => [p.id, `${p.brand} ${p.model}, ${p.lumens.toLocaleString("en-US")} lm`]);
     models.push(["custom", "Custom, type the numbers yourself"]);
@@ -119,12 +141,16 @@ export function createPanel(store: Store, actions: PanelActions): Panel {
           const { custom: _old, ...rest } = p;
           const next: ProjectorSetup = { ...rest, spec: value };
           if (value === "custom") next.custom = spec ? starting(spec) : {};
+          // Used lamps are dimmer than lasers. A share that someone chose stays.
+          const model = findProjector(value);
+          if (model && (!spec || p.lightLoss === usualShare(spec))) next.lightLoss = usualShare(model);
           try { return placeForSlice(next); } catch { return next; }
         }, true),
       }),
       projectors.length === 0 && h("p", { class: "note" }, "No checked models are in the list yet. Type the numbers from the maker's spec sheet below."),
       specDetails(setup, spec),
       problems,
+      byHand,
       details(k("place"), "Position and aim",
         selectField({
           key: k("wall"), label: "Wall", value: setup.wall, options: WALLS,
@@ -154,11 +180,7 @@ export function createPanel(store: Store, actions: PanelActions): Panel {
         }),
         h("p", { class: "note", hidden: true }),
         h("div", { class: "buttons" },
-          button("Move it to fit", () => editProjector(id, tryPlace, true), { key: k("fit") }),
-          button("Set output corners from this position", () => editProjector(id, (p) => {
-            const corners = cornersFromPosition(resolveSpec(p), p);
-            if (corners) p.corners = roundCorners(corners);
-          }), { key: k("corners") }))));
+          button("Move it to fit", () => editProjector(id, tryPlace, true), { key: k("fit") }))));
   }
 
   function specDetails(setup: ProjectorSetup, known: ProjectorSpec | null): HTMLElement {
@@ -168,7 +190,7 @@ export function createPanel(store: Store, actions: PanelActions): Panel {
     const set = <K extends keyof ProjectorSpec>(name: K, value: ProjectorSpec[K]) =>
       editProjector(id, (p) => { p.custom = { ...p.custom, [name]: value }; });
     const number = (name: "lumens" | "width" | "height" | "throwMin" | "throwMax" | "shiftV" | "shiftH", label: string, min: number, max: number, step: number, unit?: string) =>
-      numberField({ key: `${id}.${name}`, label, value: spec[name], min, max, step, ...(unit ? { unit } : {}), onChange: (v) => { if (v !== null) set(name, v); } });
+      numberField({ key: `${id}.${name}`, label, value: spec[name], min, max, step, whole: name === "width" || name === "height", ...(unit ? { unit } : {}), onChange: (v) => { if (v !== null) set(name, v); } });
     const optional = (name: "contrast" | "noiseDb" | "watts" | "weightKg", label: string, min: number, max: number, unit?: string) =>
       numberField({ key: `${id}.${name}`, label, value: spec[name], min, max, optional: true, ...(unit ? { unit } : {}), onChange: (v) => set(name, v) });
     const heading = h("span", {});
@@ -178,6 +200,8 @@ export function createPanel(store: Store, actions: PanelActions): Panel {
       if (!now) return;
       const changed = now.spec !== "custom" && Object.keys(now.custom ?? {}).length > 0;
       reset.hidden = !changed;
+      const byHand = body.querySelector<HTMLElement>(`[data-key="${CSS.escape(`${id}.corners`)}"]`)?.parentElement;
+      if (byHand) byHand.hidden = !cornersMovedByHand(now);
       try {
         const next = resolveSpec(now);
         heading.textContent = `${next.lumens.toLocaleString("en-US")} lumens, ${next.width} x ${next.height}${changed ? ", changed" : ""}`;
@@ -212,7 +236,7 @@ export function createPanel(store: Store, actions: PanelActions): Panel {
         key: `${id}.loss`, label: "Rated light that reaches the wall", value: setup.lightLoss, min: 0.1, max: 1, step: 0.01, show: percent,
         onChange: (v) => editProjector(id, (p) => { p.lightLoss = v; }),
       }),
-      h("p", { class: "note" }, "Lamps age, lenses gather dust and colour modes dim the picture. 70% is a careful guess."),
+      h("p", { class: "note" }, "Lamps age, lenses gather dust and colour modes dim the picture. We guess 65% for lasers and 50% for used lamps."),
       toggle({ key: `${id}.outdoor`, label: "Rated for outdoors", value: spec.outdoorRated, onChange: (v) => set("outdoorRated", v) }),
       h("p", { class: "note" }, "Leave a box empty when the maker does not state it. Lens shift is a fraction: 0.5 means half the picture."),
       spec.notes ? h("p", { class: "note" }, spec.notes) : null,
@@ -293,7 +317,7 @@ export function createPanel(store: Store, actions: PanelActions): Panel {
         });
       }),
       app && h("div", { class: "buttons" },
-        button("Send to projectors", () => void actions.openOutputs().then(notice, (e: unknown) => notice(String(e))), { class: "primary", key: "open" }),
+        button("Send to projectors", () => void actions.openOutputs().then((text) => notice("screens", text), (e: unknown) => notice("screens", e instanceof Error ? e.message : String(e))), { class: "primary", key: "open" }),
         button("Stop sending", () => void actions.closeOutputs(), { key: "close" })),
       h("p", { class: "note" }, "To line up a projector, click its picture and press C. Then drag the corners, or use 1 to 4 and the arrow keys. Escape stops sending."));
   }
@@ -372,9 +396,12 @@ export function createPanel(store: Store, actions: PanelActions): Panel {
     if (reshaped) rebuild();
   }
 
-  function notice(text: string | null): void {
-    noticeBox.hidden = !text;
-    noticeBox.textContent = text;
+  function notice(about: NoticeAbout, text: string | null): void {
+    if ((notices.get(about) ?? null) === text) return;
+    if (text) notices.set(about, text);
+    else notices.delete(about);
+    noticeBox.hidden = notices.size === 0;
+    noticeBox.replaceChildren(...[...notices.values()].map((said) => h("p", {}, said)));
   }
 
   return {
@@ -383,7 +410,7 @@ export function createPanel(store: Store, actions: PanelActions): Panel {
     tracking,
     notice,
     displays(list) { displays = list; rebuild(); },
-    result(verdicts, problem) {
+    result(verdicts, problem, broken = []) {
       showProblems();
       if (problem) {
         result.replaceChildren(h("p", { class: "result-text" }, problem));
@@ -391,24 +418,28 @@ export function createPanel(store: Store, actions: PanelActions): Panel {
         return;
       }
       const first = verdicts[0];
+      const wrong = broken.map((text) => h("p", { class: "result-text warning" }, text));
       if (!first) {
-        result.replaceChildren(h("p", { class: "result-text" }, "Every projector is off."));
+        result.replaceChildren(...(wrong.length > 0 ? wrong : [h("p", { class: "result-text" }, "Every projector is off.")]));
         result.dataset.rating = "poor";
         return;
       }
-      result.dataset.rating = first.verdict.rating;
+      result.dataset.rating = first.verdict.partlyDark || wrong.length > 0 ? "poor" : first.verdict.rating;
       const { conditions } = store.current;
-      result.replaceChildren(...verdicts.map(({ wall, verdict: v }, i) => {
+      result.replaceChildren(...wrong, ...verdicts.map(({ wall, verdict: v }, i) => {
         const ambient = wallLux(conditions, wall).total;
         const good = v.earliestGood === null ? "Not before midnight" : clock(v.earliestGood);
+        const word = v.partlyDark ? (v.contrast > 1 ? "Partly dark" : "Dark") : v.rating[0]!.toUpperCase() + v.rating.slice(1);
+        const times = (text: string) => text.replace(/\b\d\d:\d\d\b/g, clock);
         return h("div", { class: i === 0 ? "verdict" : "verdict second" },
           verdicts.length > 1 ? h("p", { class: "verdict-wall" }, wall === "front" ? "Front wall" : "East wall") : null,
-          h("p", { class: "verdict-word" }, v.rating[0]!.toUpperCase() + v.rating.slice(1)),
-          h("p", { class: "result-text" }, v.text.replace(/\b\d\d:\d\d\b/g, clock)),
+          h("p", { class: "verdict-word" }, word),
+          ...v.warnings.map((text) => h("p", { class: "result-text warning" }, text)),
+          h("p", { class: "result-text" }, times(v.summary)),
           h("dl", {},
-            h("div", {}, h("dt", {}, "Contrast"), h("dd", {}, `${amount(v.contrast)} to 1`)),
+            h("div", {}, h("dt", {}, v.partlyDark ? "Contrast, lit part" : v.warnings.length > 0 ? "Contrast, faintest" : "Contrast"), h("dd", {}, `${shownContrast(v.contrast)} to 1`)),
             h("div", {}, h("dt", {}, "Other light"), h("dd", {}, `${amount(ambient)} lux`)),
-            h("div", {}, h("dt", {}, "Good from"), h("dd", {}, good))));
+            h("div", {}, h("dt", {}, v.partlyDark ? "Lit part good from" : "Good from"), h("dd", {}, good))));
       }));
     },
   };
