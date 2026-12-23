@@ -90,7 +90,7 @@ Goal from Sam: put built apps for macOS, Windows and Linux on GitHub releases, a
 A packaged app differs from `UnrealEditor -game` in ways that needed changes:
 
 - Material graphs can only be compiled in the editor. The two materials are now assets made by `scripts/unreal/make_materials.py`.
-- `DesktopPlatform` has no Shipping build, and Epic's license keeps Developer modules out of public downloads. `StarFileDialog.mm` opens the Mac file panel directly. The old "All files" choice is gone.
+- `DesktopPlatform` has no Shipping build, and Epic's license keeps Developer modules out of public downloads. `Mac/StarFileDialogMac.mm` opens the Mac file panel directly. The old "All files" choice is gone.
 - Shipping apps are sandboxed by default, which blocks FFmpeg. The project sets empty entitlements.
 - The app needs its own camera permission text, in `Packaging/Mac/Info.Template.plist`.
 - The app must ship both SM5 and SM6 shaders. SM6 needs an M2 and macOS 15, so an SM6-only build quits at launch on an M1. Test the older path on a newer Mac with `-sm5`. `-metalsm5` is silently ignored.
@@ -285,3 +285,18 @@ Three drafts were made outside this repository: the Linux app, an iPad version t
 | Native tests | 31 process, video and recording checks and 26 calibration checks pass |
 
 Not tested: a real camera on any system with this code, a real wall, and the changed FFmpeg camera file on Windows or Linux.
+
+### File picker that answers later
+
+The picker now hands over its answer in a callback. On the Mac it still answers before the call returns. A Linux picker will answer while the show goes on, so **V** and **L** do nothing until it has closed. The Mac file is now `Mac/StarFileDialogMac.mm`.
+
+| Check on this Mac, 2026-12-23 | Result |
+|---|---|
+| Smoke test, `-RenderOffScreen` at 1600x900 with the numbered 4K60 HEVC `.ts` clip | PASS. 113 pictures in the projector recording, two loops, every step is 2, none repeats. Screenshots looked at by eye |
+| The app's own commands for **V** and **L** in the editor build, by a temporary test that is now removed | All 22 checks pass |
+| With the Mac file and a made-up panel | Cancel, choose a video, choose a logo. The panel starts in the last folder, and input works again each time |
+| With a made-up picker that answers later | Cancel, error, choice, a second request while one is open, and an error before the call returns |
+| Answers after the media, the HUD or the whole game world is gone | Nothing is opened and nothing crashes |
+| Native tests | 31 process, video and recording checks and 26 calibration checks pass |
+
+Not tested: the real Mac panel with a mouse and keys after this change.

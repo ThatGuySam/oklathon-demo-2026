@@ -528,7 +528,7 @@ void FStarMedia::Tick(float DeltaSeconds)
 	{
 		return;
 	}
-	// A file dialog blocks the game thread. The cap stops playback from jumping when it closes.
+	// On Mac and Windows a file dialog blocks the game thread. The cap stops playback from jumping when it closes.
 	const double Seconds = bPlaying ? FMath::Clamp(double(DeltaSeconds), 0.0, 0.1) : 0.0;
 
 	FString Reason;
@@ -778,35 +778,46 @@ void FStarMedia::DrawLogo(UCanvas* Canvas) const
 		FLinearColor::White, SE_BLEND_AlphaComposite);
 }
 
-bool FStarMedia::PickFile(const FString& Title, const TArray<FString>& Extensions, FString& OutPath)
+void FStarMedia::PickFile(const FString& Title, const TArray<FString>& Extensions, const TCHAR* StartOption,
+	bool (FStarMedia::*Load)(const FString& Path), TUniqueFunction<void()> Closed)
 {
-	if (!StarFileDialog::Open(Title, LastDirectory, Extensions, OutPath))
+	if (bPickerOpen)
 	{
-		return false;
+		return;
 	}
-	LastDirectory = FPaths::GetPath(OutPath);
-	return true;
+	bPickerOpen = true;
+	StarFileDialog::Open(Title, LastDirectory, Extensions,
+		[Weak = AsWeak(), StartOption, Load, Closed = MoveTemp(Closed)](const FString& Path, const FString& Error)
+		{
+			if (const TSharedPtr<FStarMedia> Self = Weak.Pin())
+			{
+				Self->bPickerOpen = false;
+				if (!Error.IsEmpty())
+				{
+					Self->SetError(FString::Printf(TEXT("%s Start StarSpace with %s"), *Error, StartOption));
+				}
+				else if (!Path.IsEmpty())
+				{
+					Self->LastDirectory = FPaths::GetPath(Path);
+					(Self.Get()->*Load)(Path);
+				}
+			}
+			Closed();
+		});
 }
 
-void FStarMedia::OpenVideo()
+void FStarMedia::OpenVideo(TUniqueFunction<void()> Closed)
 {
-	FString Path;
-	if (PickFile(TEXT("Choose a video"),
-			{TEXT("mp4"), TEXT("mov"), TEXT("m4v"), TEXT("mkv"), TEXT("webm"), TEXT("avi"), TEXT("mpg"), TEXT("mpeg"),
-				TEXT("mts"), TEXT("m2ts"), TEXT("ts"), TEXT("wmv"), TEXT("flv"), TEXT("ogv"), TEXT("mxf"), TEXT("gif")},
-			Path))
-	{
-		LoadVideo(Path);
-	}
+	PickFile(TEXT("Choose a video"),
+		{TEXT("mp4"), TEXT("mov"), TEXT("m4v"), TEXT("mkv"), TEXT("webm"), TEXT("avi"), TEXT("mpg"), TEXT("mpeg"),
+			TEXT("mts"), TEXT("m2ts"), TEXT("ts"), TEXT("wmv"), TEXT("flv"), TEXT("ogv"), TEXT("mxf"), TEXT("gif")},
+		TEXT("-StarVideo=/path/to/video"), &FStarMedia::LoadVideo, MoveTemp(Closed));
 }
 
-void FStarMedia::OpenLogo()
+void FStarMedia::OpenLogo(TUniqueFunction<void()> Closed)
 {
-	FString Path;
-	if (PickFile(TEXT("Choose a logo"), {TEXT("png"), TEXT("jpg"), TEXT("jpeg")}, Path))
-	{
-		LoadLogo(Path);
-	}
+	PickFile(TEXT("Choose a logo"), {TEXT("png"), TEXT("jpg"), TEXT("jpeg")},
+		TEXT("-StarLogo=/path/to/logo"), &FStarMedia::LoadLogo, MoveTemp(Closed));
 }
 
 bool FStarMedia::LoadVideo(const FString& Path)

@@ -10,7 +10,8 @@
 
 namespace StarFileDialog
 {
-	bool Open(const FString& Title, const FString& Directory, const TArray<FString>& Extensions, FString& OutPath)
+	void Open(const FString& Title, const FString& Directory, const TArray<FString>& Extensions,
+		TUniqueFunction<void(const FString& Path, const FString& Error)> Done)
 	{
 		// Unreal's game thread is not the Cocoa main thread, and AppKit only works there.
 		__block FString Chosen;
@@ -42,7 +43,6 @@ namespace StarFileDialog
 			}
 		}, true);
 
-		OutPath = Chosen;
-		return !OutPath.IsEmpty();
+		Done(Chosen, FString());
 	}
 }

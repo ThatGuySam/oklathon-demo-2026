@@ -1002,13 +1002,25 @@ void AStarHUD::Execute(EStarCommand Command)
 		StarMedia->TogglePlay();
 		break;
 	case EStarCommand::OpenVideo:
-		StarMedia->OpenVideo();
-		RestoreInputAfterDialog();
-		break;
 	case EStarCommand::OpenLogo:
-		StarMedia->OpenLogo();
-		RestoreInputAfterDialog();
+	{
+		auto Closed = [Weak = TWeakObjectPtr<AStarHUD>(this)]()
+		{
+			if (AStarHUD* Self = Weak.Get())
+			{
+				Self->RestoreInputAfterDialog();
+			}
+		};
+		if (Command == EStarCommand::OpenVideo)
+		{
+			StarMedia->OpenVideo(MoveTemp(Closed));
+		}
+		else
+		{
+			StarMedia->OpenLogo(MoveTemp(Closed));
+		}
 		break;
+	}
 	case EStarCommand::ClearLogo:
 		StarMedia->ClearLogo();
 		break;

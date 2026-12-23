@@ -3,6 +3,8 @@
 #include "CoreMinimal.h"
 #include "Engine/Texture2D.h"
 #include "Engine/TextureRenderTarget2D.h"
+#include "Templates/Function.h"
+#include "Templates/SharedPointer.h"
 #include "Templates/UniquePtr.h"
 #include "UObject/StrongObjectPtr.h"
 #include "UObject/WeakObjectPtrTemplates.h"
@@ -15,7 +17,7 @@ class UWorld;
  * Composes the projected picture: demo artwork or a looping local video, plus an optional logo.
  * Game thread only. The picture is 1920x1080, sRGB, with alpha always 1.
  */
-class FStarMedia
+class FStarMedia : public TSharedFromThis<FStarMedia>
 {
 public:
 	FStarMedia();
@@ -30,8 +32,12 @@ public:
 	/** Null before Init and after Shutdown. The same object is kept for the whole session. */
 	UTextureRenderTarget2D* Texture() const;
 
-	void OpenVideo();
-	void OpenLogo();
+	/**
+	 * Shows the system's file picker and loads the choice. On Linux this returns while the picker is still open.
+	 * Closed runs once, when it has closed. Does nothing while another picker is open.
+	 */
+	void OpenVideo(TUniqueFunction<void()> Closed);
+	void OpenLogo(TUniqueFunction<void()> Closed);
 
 	/**
 	 * Starts decoding in the background. The current picture stays up until the first frame is ready.
@@ -65,7 +71,8 @@ private:
 	void DrawOcean(UCanvas* Canvas) const;
 	void DrawLogo(UCanvas* Canvas) const;
 	void SetError(const FString& Reason);
-	bool PickFile(const FString& Title, const TArray<FString>& Extensions, FString& OutPath);
+	void PickFile(const FString& Title, const TArray<FString>& Extensions, const TCHAR* StartOption,
+		bool (FStarMedia::*Load)(const FString& Path), TUniqueFunction<void()> Closed);
 
 	TWeakObjectPtr<UWorld> WorldRef;
 	TStrongObjectPtr<UTextureRenderTarget2D> Target;
@@ -81,6 +88,7 @@ private:
 	double LogoWidth = 0.22;
 	double DemoTime = 0.0;
 	bool bPlaying = true;
+	bool bPickerOpen = false;
 	FString LastError;
 	FString NewError;
 	FString LastDirectory;
