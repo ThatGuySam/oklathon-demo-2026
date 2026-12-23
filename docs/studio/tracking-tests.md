@@ -1,5 +1,10 @@
 # Body tracking tests
 
+- `Tease:` The cartoon follows one person well, but can lose them when people overlap.
+- `Lede:` On a GTX 1070, one detection takes 14 ms for one person. The first-person lock held in 3 of 3 runs with adults crossing, and in 0 of 3 with very dark figures.
+- `Why it matters:` Nothing has been tested with a real camera at the building, and the delay behind fast movement is not settled.
+- `Go deeper:` [Results](#results), [speed](#speed) and [how to run it again](#run-it-again).
+
 What was tested on 2026-12-22, how, and what does not work yet. Machine: 4-core Intel i5-6600K, GeForce GTX 1070, headless Chromium on Linux. Other jobs were running at the same time, so treat the speeds as low estimates.
 
 ## Model files
