@@ -75,7 +75,7 @@ Drag the panel itself to move it out of the way in the preview and projector vie
 
 ## Video and logo
 
-- **Video:** press **V** and choose a file. It loops, is fitted inside a 1920x1080 frame and has no sound. Frame rates above 60 are reduced to 60. MP4 and MOV files loop without a gap. Camcorder, MPEG, AVI and WMV files start again at each loop, which can cause a very short pause. The current picture stays up until the first frame is ready.
+- **Video:** press **V** and choose a file. It loops, is fitted inside a 1920x1080 frame and has no sound. Frame rates above 60 are reduced to 60. Files loop without a gap. Only a large camcorder file that lasts a second or two can pause at each loop. The current picture stays up until the first frame is ready.
 - **Logo:** press **L** and choose a PNG or JPEG. A PNG with transparency keeps it. Place it with the **Logo X**, **Logo Y** and **Logo size** sliders.
 - **Start with content:** `./Launch.command -StarVideo=/path/to/show.mp4 -StarLogo=/path/to/logo.png`. Neither path may contain an en dash (–), because Unreal refuses to start with one. Rename the file, or open it with **V** or **L**.
 

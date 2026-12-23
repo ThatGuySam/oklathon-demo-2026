@@ -66,9 +66,12 @@ namespace
 struct StarVideoReader::Impl
 {
 	std::atomic<bool> Stopped{false};
-	StarProcess Child;
+	std::unique_ptr<StarProcess> Child{new StarProcess};
+	std::unique_ptr<StarProcess> Next{new StarProcess}; // the next round of a file that FFmpeg cannot loop
 	Arguments Decode;
+	bool Loops = true;
 	bool Started = false;
+	bool Waiting = false; // the next round is running already
 	bool AnyFrame = false; // since this child started
 	std::string Reason;
 
@@ -91,19 +94,19 @@ bool StarVideoReader::Open(const std::string& Path, StarFrameRate& OutRate)
 {
 	Impl& S = *Self;
 	const std::string Input = "file:" + Path;
-	if (!S.Child.Start(StarTool("ffprobe"),
+	if (!S.Child->Start(StarTool("ffprobe"),
 			{"-v", "error", "-protocol_whitelist", "file", "-select_streams", "V:0", "-show_entries",
 				"stream=avg_frame_rate,r_frame_rate:format=format_name", "-of", "default=noprint_wrappers=1", Input},
 			StarProcess::Pipe::Output))
 	{
-		return S.Fail(S.Child.Error());
+		return S.Fail(S.Child->Error());
 	}
 	std::string Text;
 	for (;;)
 	{
 		uint8_t Buffer[4096];
 		size_t Bytes = 0;
-		const StarProcess::ReadResult Result = S.Child.Read(Buffer, sizeof(Buffer), Bytes);
+		const StarProcess::ReadResult Result = S.Child->Read(Buffer, sizeof(Buffer), Bytes);
 		if (S.Stopped)
 		{
 			return false;
@@ -119,7 +122,7 @@ bool StarVideoReader::Open(const std::string& Path, StarFrameRate& OutRate)
 	}
 	if (Text.find("frame_rate=") == std::string::npos)
 	{
-		const std::string Why = S.Child.Error();
+		const std::string Why = S.Child->Error();
 		return S.Fail(Why.empty() ? "the file has no video track" : Why);
 	}
 	// "r_frame_rate=" is also the end of "avg_frame_rate=", so match at the start of a line.
@@ -133,15 +136,14 @@ bool StarVideoReader::Open(const std::string& Path, StarFrameRate& OutRate)
 		}
 	}
 	// FFmpeg can miss the first keyframe when it loops these formats, and then skips pictures or shows none. Read starts them
-	// again instead, which takes under 0.1 s. "mpeg" is .ts, .mts, .m2ts, .mpg and .mpeg, and "asf" is .wmv.
-	bool Loops = true;
+	// again instead. "mpeg" is .ts, .mts, .m2ts, .mpg and .mpeg, and "asf" is .wmv.
 	for (const char* Format : {"\nformat_name=mpeg", "\nformat_name=avi", "\nformat_name=asf"})
 	{
-		Loops = Loops && Text.find(Format) == std::string::npos;
+		S.Loops = S.Loops && Text.find(Format) == std::string::npos;
 	}
 	const std::string Size = "w=" + std::to_string(Width) + ":h=" + std::to_string(Height);
 	S.Decode = {"-nostdin", "-hide_banner", "-loglevel", "error", "-protocol_whitelist", "file", "-stream_loop",
-		Loops ? "-1" : "0", "-i", Input, "-map", "0:V:0", "-an", "-sn", "-dn", "-vf",
+		S.Loops ? "-1" : "0", "-i", Input, "-map", "0:V:0", "-an", "-sn", "-dn", "-vf",
 		"scale=" + Size + ":force_original_aspect_ratio=decrease:flags=bicubic,pad=" + Size
 			+ ":x=(ow-iw)/2:y=(oh-ih)/2:color=black,setsar=1,fps=" + std::to_string(OutRate.Numerator) + "/"
 			+ std::to_string(OutRate.Denominator),
@@ -158,17 +160,18 @@ bool StarVideoReader::Read(uint8_t* To)
 	{
 		if (!S.Started)
 		{
-			if (!S.Child.Start(StarTool("ffmpeg"), S.Decode, StarProcess::Pipe::Output))
+			if (!S.Waiting && !S.Child->Start(StarTool("ffmpeg"), S.Decode, StarProcess::Pipe::Output))
 			{
-				return S.Fail(S.Child.Error());
+				return S.Fail(S.Child->Error());
 			}
+			S.Waiting = false;
 			S.Started = true;
 			S.AnyFrame = false;
 			Filled = 0;
 			Began = std::chrono::steady_clock::now();
 		}
 		size_t Bytes = 0;
-		const StarProcess::ReadResult Result = S.Child.Read(To + Filled, FrameBytes - Filled, Bytes);
+		const StarProcess::ReadResult Result = S.Child->Read(To + Filled, FrameBytes - Filled, Bytes);
 		if (S.Stopped)
 		{
 			return false;
@@ -178,17 +181,23 @@ bool StarVideoReader::Read(uint8_t* To)
 		{
 			if (!S.AnyFrame)
 			{
-				const std::string Why = S.Child.Error();
+				const std::string Why = S.Child->Error();
 				return S.Fail(Why.empty() ? "no video frames could be decoded" : Why);
 			}
-			S.Started = false; // FFmpeg did not loop this file, so start it again.
+			std::swap(S.Child, S.Next); // FFmpeg did not loop this file, so go on with the next round.
+			S.Started = false;
 		}
-		else if (!S.AnyFrame && !S.Child.Error().empty() && std::chrono::steady_clock::now() - Began > std::chrono::seconds(5))
+		else if (!S.AnyFrame && !S.Child->Error().empty() && std::chrono::steady_clock::now() - Began > std::chrono::seconds(5))
 		{
 			// Every picture is damaged. FFmpeg would loop such a file for ever. A slow disk gives no errors, so it may take longer.
-			S.Child.Kill();
+			S.Child->Kill();
 			return S.Fail("no video frames could be decoded");
 		}
+	}
+	if (!S.AnyFrame && !S.Loops)
+	{
+		// The first picture of a large file can take over a second, so the next round starts now and waits with its pipe full.
+		S.Waiting = S.Next->Start(StarTool("ffmpeg"), S.Decode, StarProcess::Pipe::Output);
 	}
 	S.AnyFrame = true;
 	return true;

@@ -260,6 +260,33 @@ static void LoopTransportStream(const std::string& Path)
 }
 
 #if !defined(_WIN32)
+// FFmpeg can need more than a second to show the first picture of a large file. The loop must not wait for that.
+static void SlowStart(const fs::path& Work)
+{
+	const fs::path Real = ToolFolder;
+	ToolFolder = Work / "slow";
+	fs::create_directories(ToolFolder);
+	for (const char* Name : {"ffmpeg", "ffprobe"})
+	{
+		std::ofstream(ToolFolder / Name) << "#!/bin/sh\nsleep 0.5\nexec \"" << (Real / Name).string() << "\" \"$@\"\n";
+		fs::permissions(ToolFolder / Name, fs::perms::owner_all);
+	}
+	StarVideoReader Reader;
+	StarFrameRate Rate;
+	std::vector<uint8_t> Pixels(StarVideoReader::FrameBytes);
+	bool Ok = Reader.Open((Work / "loop.m2ts").u8string(), Rate);
+	double Longest = 0.0;
+	for (int Count = 0; Count < 75 && Ok; ++Count)
+	{
+		const Clock::time_point Start = Clock::now();
+		Ok = Reader.Read(Pixels.data()) && NumberOf(Pixels, StarVideoReader::Width, StarVideoReader::Height) == Count % 30;
+		Longest = Count > 0 && Since(Start) > Longest ? Since(Start) : Longest;
+		std::this_thread::sleep_for(std::chrono::milliseconds(33)); // as the app plays it
+	}
+	Expect(Ok && Longest < 0.3, "the loop does not wait for a slow start", "longest wait " + Seconds(Longest) + " " + Reader.Error());
+	ToolFolder = Real;
+}
+
 // Graphics drivers can stop offering H.264 during a session. The next recording must still work.
 static void RefusedEncoder(const fs::path& Work)
 {
@@ -729,6 +756,7 @@ int main(int Argc, char** Argv)
 		Expect(Opened && !Writer.Close(5.0) && Since(Began) < 2.0, "abort from another thread ends a recording", Seconds(Since(Began)));
 	}
 #if !defined(_WIN32)
+	SlowStart(Work);
 	RefusedEncoder(Work);
 #endif
 	RecordWindow((Work / "5k.mp4").u8string(), 5120, 2880, "4096,2304", "a 5K window is recorded");
