@@ -34,7 +34,7 @@ Read README.md for onboarding, AGENTS.md for contribution rules and docs/researc
 | Command | Effect | Proof |
 |---|---|---|
 | `bash scripts/verify.sh` | Verify the local starter | Exit zero |
-| `bun test tests/git-policy.test.ts` | Run one test file in temporary repositories | Passing tests |
+| `bun test ./tests/git-policy.test.ts` | Run one test file in temporary repositories | Passing tests |
 | `git diff --check && git diff --cached --check` | Check changed files only | Exit zero |
 | `prek install && sh scripts/hooks/install-git-policy` | Install local Git hooks | Installed hook paths |
 | `xcrun metal --version` | Check the Mac shader compiler | Compiler version |

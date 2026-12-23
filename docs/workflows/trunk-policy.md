@@ -17,7 +17,7 @@
 ```sh
 prek install                              # pre-commit hooks, including the commit guard
 sh scripts/hooks/install-git-policy       # reference-transaction and pre-push guards
-bun test tests/git-policy.test.ts         # runs only in disposable fixture repositories
+bun test ./tests/git-policy.test.ts         # runs only in disposable fixture repositories
 ```
 
 The installer writes two files into this checkout's Git hooks directory. It

@@ -3,7 +3,7 @@
 set -euo pipefail
 
 bun scripts/project-starter.ts verify
-bun test tests/project-starter.test.ts tests/git-policy.test.ts
+bun test ./tests/project-starter.test.ts ./tests/git-policy.test.ts
 
 resolved_tool=""
 resolve_tool() {
