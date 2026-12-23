@@ -1,18 +1,24 @@
 # Builds the engine-free parts and their tests. No Unreal files are used.
 # cmake -S tests -B Saved/native -DTOOLS=<folder with ffmpeg and ffprobe> && cmake --build Saved/native --config Release && ctest --test-dir Saved/native -C Release --output-on-failure
 cmake_minimum_required(VERSION 3.28)
+if(NOT CMAKE_BUILD_TYPE)
+  set(CMAKE_BUILD_TYPE Release) # must come before project(), which leaves it empty
+endif()
 project(StarSpaceNative C CXX)
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_EXTENSIONS OFF)
-set(CMAKE_BUILD_TYPE Release CACHE STRING "")
 set(TOOLS "" CACHE PATH "Folder with the bundled ffmpeg and ffprobe")
 set(source "${CMAKE_CURRENT_LIST_DIR}/../Source/StarSpace")
 find_package(Threads REQUIRED)
-if(WIN32)
+if(MSVC)
   add_compile_options(/W4 /WX /permissive- /GR- /utf-8)
-  set(process Windows/StarProcessWindows.cpp)
 else()
   add_compile_options(-Wall -Wextra -Wpedantic -Wshadow -Werror)
+endif()
+if(WIN32)
+  add_compile_definitions(_WIN32_WINNT=0x0A00) # Windows 10, as Unreal sets it
+  set(process Windows/StarProcessWindows.cpp)
+else()
   set(process PosixOS/StarProcessPosix.cpp)
 endif()
 list(TRANSFORM process PREPEND "${source}/")
@@ -37,3 +43,5 @@ if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
   add_test(NAME camera COMMAND StarNativeTest "${TOOLS}" "${CMAKE_CURRENT_BINARY_DIR}/work" 2)
   set_tests_properties(camera PROPERTIES ENVIRONMENT "LD_PRELOAD=$<TARGET_FILE:FakeCamera>;FAKE_DEV=${dev}")
 endif()
+get_property(tests DIRECTORY PROPERTY TESTS)
+set_tests_properties(${tests} PROPERTIES TIMEOUT 300) # a test that hangs must end while its output can still be shown

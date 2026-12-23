@@ -1,6 +1,7 @@
 // Proves the engine-free code against the FFmpeg we ship.
 // Usage: StarNativeTest TOOL_FOLDER WORK_FOLDER [CAMERAS]
 // CAMERAS is how many working cameras must be found. The fake camera run on Linux passes it (see CMakeLists.txt).
+// The tests also start this program as their helper: StarNativeTest child MODE ... (see PlayChild).
 #include "StarCameraSource.h"
 #include "StarProcess.h"
 #include "StarTools.h"
@@ -14,12 +15,27 @@
 #include <filesystem>
 #include <fstream>
 #include <iterator>
+#include <random>
 #include <thread>
+
+#if defined(_WIN32)
+#define WIN32_LEAN_AND_MEAN
+#define NOMINMAX
+#include <windows.h>
+#include <fcntl.h>
+#include <io.h>
+#include <shellapi.h>
+#else
+#include <csignal>
+#include <fcntl.h>
+#include <unistd.h>
+#endif
 
 namespace fs = std::filesystem;
 using Clock = std::chrono::steady_clock;
 
 static fs::path ToolFolder;
+static std::string ThisProgram;
 static int Failures = 0;
 
 std::string StarTool(const char* Name)
@@ -51,8 +67,93 @@ static int OpenHandles()
 	for (const auto& Entry : fs::directory_iterator("/dev/fd")) { (void)Entry; ++Count; }
 	return Count;
 #else
-	return 0;
+	DWORD Count = 0;
+	::GetProcessHandleCount(::GetCurrentProcess(), &Count);
+	return int(Count);
 #endif
+}
+
+// Windows opens and closes a few handles of its own at any time. A real leak shows once per round, and there are 40.
+static bool NoLeak(int Before)
+{
+#if defined(_WIN32)
+	return OpenHandles() < Before + 10;
+#else
+	return OpenHandles() == Before;
+#endif
+}
+
+// The arguments as UTF-8. On Windows main gets them in an old code page, and FFmpeg also asks CommandLineToArgvW.
+static std::vector<std::string> OwnArguments(int Argc, char** Argv)
+{
+#if defined(_WIN32)
+	(void)Argv;
+	std::vector<std::string> Out;
+	wchar_t** const Wide = ::CommandLineToArgvW(::GetCommandLineW(), &Argc);
+	for (int Index = 0; Index < Argc; ++Index) { Out.push_back(fs::path(Wide[Index]).u8string()); }
+	::LocalFree(Wide);
+	return Out;
+#else
+	return std::vector<std::string>(Argv, Argv + Argc);
+#endif
+}
+
+static unsigned long OwnNumber()
+{
+#if defined(_WIN32)
+	return ::GetCurrentProcessId();
+#else
+	return static_cast<unsigned long>(::getpid());
+#endif
+}
+
+// Watches a program that somebody else started. Windows reuses numbers quickly, so it keeps a handle from the start.
+class Watched
+{
+public:
+#if defined(_WIN32)
+	explicit Watched(unsigned long Number) : Handle(::OpenProcess(SYNCHRONIZE, 0, Number)) {}
+	~Watched() { if (Handle) { ::CloseHandle(Handle); } }
+	bool Runs() const { return Handle && ::WaitForSingleObject(Handle, 0) == WAIT_TIMEOUT; }
+#else
+	explicit Watched(unsigned long Number) : Handle(static_cast<pid_t>(Number)) {}
+	bool Runs() const { return Handle > 0 && ::kill(Handle, 0) == 0; }
+#endif
+	Watched(const Watched&) = delete;
+	Watched& operator=(const Watched&) = delete;
+
+private:
+#if defined(_WIN32)
+	HANDLE Handle;
+#else
+	pid_t Handle;
+#endif
+};
+
+// Everything the program prints. OutEnded is false when it still had not closed its output at the limit.
+static std::string ReadAll(StarProcess& Child, double Limit, bool& OutEnded)
+{
+	std::string Text;
+	const Clock::time_point Start = Clock::now();
+	for (OutEnded = false; !OutEnded && Since(Start) < Limit;)
+	{
+		uint8_t Buffer[4096];
+		size_t Bytes = 0;
+		OutEnded = Child.Read(Buffer, sizeof(Buffer), Bytes) == StarProcess::ReadResult::End;
+		Text.append(reinterpret_cast<char*>(Buffer), Bytes);
+	}
+	return Text;
+}
+
+// "h264,1280,720,tv,bt709,bt709,bt709,90": the codec, the size, the four colour tags and the number of frames.
+static std::string Describe(const std::string& Path)
+{
+	StarProcess Probe;
+	Probe.Start(StarTool("ffprobe"), {"-v", "error", "-show_entries", "stream=codec_name,width,height,nb_frames,color_range,color_space,color_transfer,color_primaries", "-of", "csv=p=0", Path}, StarProcess::Pipe::Output);
+	bool Ended = false;
+	std::string Text = ReadAll(Probe, 30.0, Ended);
+	while (!Text.empty() && Text.back() <= ' ') { Text.pop_back(); }
+	return Ended && Probe.Finish(5.0) == 0 ? Text : std::string();
 }
 
 // Frame N shows N as eight big black or white columns, in the top half only. That also proves orientation.
@@ -74,7 +175,7 @@ static int NumberOf(const std::vector<uint8_t>& Pixels, int Width, int Height)
 	for (int Bit = 0; Bit < 8; ++Bit)
 	{
 		const size_t X = size_t(Width) * (2 * Bit + 1) / 16;
-		Number |= (Pixels[(size_t(Height / 4) * Width + X) * 4 + 1] > 128) << Bit;
+		Number |= Pixels[(size_t(Height / 4) * Width + X) * 4 + 1] > 128 ? 1 << Bit : 0;
 		if (Pixels[(size_t(Height * 3 / 4) * Width + X) * 4 + 1] > 128) { return -1; } // upside down
 	}
 	return Number;
@@ -100,14 +201,8 @@ static void WriteAndReadBack(const std::string& Path)
 	Ok = Ok && Writer.Close(30.0);
 	Expect(Ok, "writer finishes while another child runs", Seconds(Since(Start)) + " " + Writer.Error());
 
-	StarProcess Probe;
-	Probe.Start(StarTool("ffprobe"), {"-v", "error", "-show_entries", "stream=codec_name,width,height,nb_frames,color_range,color_space,color_transfer,color_primaries", "-of", "csv=p=0", Path}, StarProcess::Pipe::Output);
-	std::string Text;
-	uint8_t Buffer[512];
-	size_t Bytes = 0;
-	while (Probe.Read(Buffer, sizeof(Buffer), Bytes) != StarProcess::ReadResult::End) { Text.append(reinterpret_cast<char*>(Buffer), Bytes); }
-	while (!Text.empty() && Text.back() <= ' ') { Text.pop_back(); }
-	Expect(Probe.Finish(5.0) == 0 && Text.find("1280,720") != std::string::npos && Text.find(",90") != std::string::npos, "file has 90 frames", Text);
+	const std::string Text = Describe(Path);
+	Expect(Text.find("1280,720") != std::string::npos && Text.find(",90") != std::string::npos, "file has 90 frames", Text);
 	if (Writer.Format() == "H.264") { Expect(Text.find("tv,bt709,bt709,bt709") != std::string::npos, "all four colour tags are set"); }
 
 	StarVideoReader Reader;
@@ -231,17 +326,316 @@ static void Cameras(int Expected)
 }
 #endif
 
+static bool StartChild(StarProcess& Child, StarProcess::Pipe Data, std::vector<std::string> Arguments)
+{
+	Arguments.insert(Arguments.begin(), "child");
+	return Child.Start(ThisProgram, Arguments, Data);
+}
+
+// The helper programs of the tests below. Arguments[2] is the mode.
+static int PlayChild(const std::vector<std::string>& Arguments)
+{
+#if defined(_WIN32)
+	::_setmode(0, _O_BINARY);
+	::_setmode(1, _O_BINARY);
+	::_setmode(2, _O_BINARY);
+#endif
+	const std::string& Mode = Arguments[2];
+	if (Mode == "echo") // prints its arguments, each with a zero byte after it
+	{
+		for (size_t Index = 3; Index < Arguments.size(); ++Index)
+		{
+			std::fwrite(Arguments[Index].c_str(), 1, Arguments[Index].size() + 1, stdout);
+		}
+		return 0;
+	}
+	if (Mode == "late")
+	{
+		std::this_thread::sleep_for(std::chrono::milliseconds(500));
+		std::fputs("late", stdout);
+		return 0;
+	}
+	if (Mode == "chatter") // 10 MB of stderr before it looks at its input, and nothing on stdout
+	{
+		const std::string Block = std::string(9999, '.') + "\n";
+		for (int Count = 0; Count < 1024; ++Count) { std::fputs(Block.c_str(), stderr); }
+		std::fputs("last words\n", stderr);
+		char Buffer[65536];
+		while (std::fread(Buffer, 1, sizeof(Buffer), stdin) > 0) {}
+		return 3;
+	}
+	if (Mode == "count") // reads everything and says how much it was
+	{
+		std::vector<char> Buffer(1 << 20);
+		size_t Total = 0;
+		while (const size_t Count = std::fread(Buffer.data(), 1, Buffer.size(), stdin)) { Total += Count; }
+		std::fprintf(stderr, "%s\n", std::to_string(Total).c_str());
+		return 0;
+	}
+	if (Mode == "linger") // prints its number and stays for a minute
+	{
+		std::printf("%lu\n", OwnNumber());
+		std::fflush(stdout);
+		for (int Count = 0; Count < 6000; ++Count)
+		{
+			std::this_thread::sleep_for(std::chrono::milliseconds(10));
+#if !defined(_WIN32)
+			// Here a closed pipe ends a program that prints. On Windows it must end without printing: the job does that.
+			std::fputc('.', stdout);
+			std::fflush(stdout);
+#endif
+		}
+		return 0;
+	}
+	if (Mode == "app" && Arguments.size() == 6) // stands in for the app: plays, records, says so, and waits to be killed
+	{
+		ToolFolder = fs::u8path(Arguments[3]);
+		StarProcess Player;
+		std::string Number;
+		uint8_t Byte = 0;
+		size_t Bytes = 0;
+		StartChild(Player, StarProcess::Pipe::Output, {"linger"});
+		while (Byte != '\n' && Player.Read(&Byte, 1, Bytes) != StarProcess::ReadResult::End) { Number.append(Bytes, char(Byte)); }
+		StarVideoWriter Recorder;
+		bool Ok = Recorder.Open(Arguments[4], 1280, 720, 30);
+		for (int Frame = 0; Frame < 30 && Ok; ++Frame) { Ok = Recorder.Write(Numbered(Frame, 1280, 720).data()); }
+		std::ofstream(fs::u8path(Arguments[5])) << (Ok ? Number : "0\n");
+		std::this_thread::sleep_for(std::chrono::seconds(60));
+		return 0;
+	}
+	return 2;
+}
+
+static void ArgumentsArriveUnchanged()
+{
+	const std::vector<std::string> Pieces = {"\\", "\\", "\\", "\"", "\"", " ", " ", "\t", "\n", "a", "Z", "-", "'", "%", "^", "&", "*", "?", "$", u8"\u00fc", u8"\U0001F3AD"};
+	std::vector<std::string> Sent = {"", "a b", "\\", "\\\\\"", "C:\\with space\\", "\"", "\\\"", "a\\\\b", "%PATH%", "a\\\"b c", " ", "\"\"", "last\\"};
+	std::mt19937 Random(20261222);
+	int Wrong = 0;
+	int Count = 0;
+	for (int Round = 0; Round < 100; ++Round)
+	{
+		std::string Expected;
+		for (const std::string& Argument : Sent) { Expected.append(Argument.c_str(), Argument.size() + 1); }
+		Count += int(Sent.size());
+		Sent.insert(Sent.begin(), "echo");
+		StarProcess Child;
+		bool Ended = false;
+		Wrong += StartChild(Child, StarProcess::Pipe::Output, Sent) && ReadAll(Child, 30.0, Ended) == Expected && Ended && Child.Finish(5.0) == 0 ? 0 : 1;
+		Sent.clear();
+		for (int Argument = 0; Argument < 60; ++Argument)
+		{
+			Sent.emplace_back();
+			for (size_t Length = Random() % 9; Length > 0; --Length) { Sent.back() += Pieces[Random() % Pieces.size()]; }
+		}
+	}
+	Expect(Wrong == 0, "arguments arrive unchanged", std::to_string(Count) + " sent, " + std::to_string(Wrong) + " of 100 rounds wrong");
+}
+
+static void QuietAndTalkativePrograms()
+{
+	{
+		StarProcess Child;
+		StartChild(Child, StarProcess::Pipe::Output, {"late"});
+		uint8_t Early[16];
+		std::memset(Early, 7, sizeof(Early));
+		size_t Bytes = 1;
+		const Clock::time_point Start = Clock::now();
+		bool Ok = Child.Read(Early, sizeof(Early), Bytes) == StarProcess::ReadResult::Nothing && Bytes == 0;
+		const double Took = Since(Start);
+		bool Ended = false;
+		Ok = Ok && ReadAll(Child, 30.0, Ended) == "late" && Ended && Child.Finish(5.0) == 0;
+		for (const uint8_t Byte : Early) { Ok = Ok && Byte == 7; } // a read that was given up must not fill it later
+		Expect(Ok && Took < 0.4, "a read without data returns soon and lets go of its buffer", Seconds(Took));
+	}
+	{
+		StarProcess Child;
+		const Clock::time_point Start = Clock::now();
+		StartChild(Child, StarProcess::Pipe::Output, {"chatter"});
+		bool Ended = false;
+		const std::string Text = ReadAll(Child, 30.0, Ended);
+		const std::string Last = Child.Error();
+		const int Exit = Child.Finish(5.0);
+		Expect(Ended && Text.empty() && Last == "last words" && Exit == 3, "10 MB of stderr with a quiet stdout", Seconds(Since(Start)) + " " + Last + ", exit " + std::to_string(Exit));
+	}
+	{
+		StarProcess Child;
+		const Clock::time_point Start = Clock::now();
+		StartChild(Child, StarProcess::Pipe::Input, {"chatter"});
+		const std::vector<uint8_t> Lots(8 << 20);
+		const bool Written = Child.Write(Lots.data(), Lots.size());
+		const int Exit = Child.Finish(20.0);
+		Expect(Written && Exit == 3 && Child.Error() == "last words", "10 MB of stderr while we write", Seconds(Since(Start)) + " exit " + std::to_string(Exit));
+	}
+}
+
+static void KillAndTimeLimit()
+{
+	StarProcess Child;
+	const std::vector<uint8_t> Lots(8 << 20);
+	StartChild(Child, StarProcess::Pipe::Input, {"linger"});
+	Clock::time_point Start = Clock::now();
+	std::thread Killer([&Child] { std::this_thread::sleep_for(std::chrono::milliseconds(300)); Child.Kill(); });
+	const bool Written = Child.Write(Lots.data(), Lots.size());
+	Killer.join();
+	Expect(!Written && Since(Start) < 2.0, "kill unblocks a write that nobody reads", Seconds(Since(Start)));
+
+	StartChild(Child, StarProcess::Pipe::Input, {"linger"});
+	Start = Clock::now();
+	Killer = std::thread([&Child] { std::this_thread::sleep_for(std::chrono::milliseconds(300)); Child.Kill(); });
+	int Exit = Child.Finish(30.0);
+	Killer.join();
+	Expect(Exit != 0 && Exit != -1 && Since(Start) < 2.0, "kill unblocks the wait for the end", Seconds(Since(Start)) + " exit " + std::to_string(Exit));
+
+	StartChild(Child, StarProcess::Pipe::Input, {"linger"});
+	Start = Clock::now();
+	Exit = Child.Finish(0.3);
+	Expect(Exit == -1 && Since(Start) < 2.0, "a program that does not finish in time is ended", Seconds(Since(Start)));
+}
+
+// If a program that stays gets the pipe of a program that ends, the end of that pipe is never seen.
+static void StartTogether()
+{
+	constexpr int Rounds = 25;
+	int Wrong = 0;
+	const Clock::time_point Start = Clock::now();
+	for (int Round = 0; Round < Rounds; ++Round)
+	{
+		StarProcess Ending[3];
+		StarProcess Staying[3];
+		std::atomic<int> Waiting{0};
+		std::vector<std::thread> Threads;
+		for (int Index = 0; Index < 6; ++Index)
+		{
+			Threads.emplace_back([&, Index] {
+				for (++Waiting; Waiting < 6;) {} // so that all six start within microseconds
+				Index < 3 ? StartChild(Ending[Index], StarProcess::Pipe::Output, {"echo", "x"}) : StartChild(Staying[Index - 3], StarProcess::Pipe::Output, {"linger"});
+			});
+		}
+		for (std::thread& Thread : Threads) { Thread.join(); }
+		for (StarProcess& Child : Ending)
+		{
+			bool Ended = false;
+			Wrong += ReadAll(Child, Wrong == 0 ? 10.0 : 0.5, Ended) == std::string("x", 2) && Ended ? 0 : 1;
+		}
+	}
+	Expect(Wrong == 0, "programs started at the same moment do not share pipes", std::to_string(Wrong) + " of " + std::to_string(3 * Rounds) + " wrong, " + Seconds(Since(Start)));
+}
+
+// The engine has many files open. A program that got one of them would keep it open after the engine closed it.
+static void ProgramsGetNothingElse()
+{
+	StarProcess Child;
+	uint8_t Byte = 0;
+	size_t Bytes = 0;
+#if defined(_WIN32)
+	SECURITY_ATTRIBUTES Inheritable = {sizeof(Inheritable), nullptr, 1};
+	HANDLE Ends[2] = {};
+	::CreatePipe(&Ends[0], &Ends[1], &Inheritable, 0);
+#else
+	int Ends[2] = {-1, -1};
+	if (::pipe(Ends) == 0) { ::fcntl(Ends[0], F_SETFL, O_NONBLOCK); }
+#endif
+	StartChild(Child, StarProcess::Pipe::Output, {"linger"});
+	while (Bytes == 0 && Child.Read(&Byte, 1, Bytes) != StarProcess::ReadResult::End) {}
+	// A pipe reports its end when nobody can write to it any more.
+#if defined(_WIN32)
+	::CloseHandle(Ends[1]);
+	const bool Alone = !::PeekNamedPipe(Ends[0], nullptr, 0, nullptr, nullptr, nullptr) && ::GetLastError() == ERROR_BROKEN_PIPE;
+	::CloseHandle(Ends[0]);
+#else
+	::close(Ends[1]);
+	const bool Alone = ::read(Ends[0], &Byte, 1) == 0;
+	::close(Ends[0]);
+#endif
+	Expect(Bytes == 1 && Alone, "a program gets none of our other open files");
+}
+
+// Windows can refuse to take this many bytes in one call.
+static void BigPicture()
+{
+	const std::vector<uint8_t> Picture(size_t(5120) * 2880 * 4, 1);
+	StarProcess Child;
+	StartChild(Child, StarProcess::Pipe::Input, {"count"});
+	const Clock::time_point Start = Clock::now();
+	const bool Written = Child.Write(Picture.data(), Picture.size());
+	const int Exit = Child.Finish(20.0);
+	Expect(Written && Exit == 0 && Child.Error() == std::to_string(Picture.size()), "a whole 5K picture is written", Child.Error() + " bytes in " + Seconds(Since(Start)));
+}
+
+// On Windows a path over 260 characters needs a prefix. FFmpeg adds it by itself, so the app passes plain paths.
+static void LongPath(const fs::path& Work)
+{
+	fs::path Folder = Work;
+	for (int Depth = 0; Depth < 5; ++Depth)
+	{
+		Folder /= std::string(60, char('a' + Depth));
+		std::error_code Ignored;
+#if defined(_WIN32)
+		fs::create_directory(L"\\\\?\\" + fs::path(Folder).make_preferred().wstring(), Ignored);
+#else
+		fs::create_directory(Folder, Ignored);
+#endif
+	}
+	const std::string Path = (Folder / "long.mp4").u8string();
+	StarVideoWriter Writer;
+	bool Ok = Writer.Open(Path, 1280, 720, 30);
+	for (int Frame = 0; Frame < 10 && Ok; ++Frame) { Ok = Writer.Write(Numbered(Frame, 1280, 720).data()); }
+	Ok = Ok && Writer.Close(30.0);
+	StarVideoReader Reader;
+	StarFrameRate Rate;
+	std::vector<uint8_t> Pixels(StarVideoReader::FrameBytes);
+	Ok = Ok && Reader.Open(Path, Rate) && Reader.Read(Pixels.data()) && NumberOf(Pixels, StarVideoReader::Width, StarVideoReader::Height) == 0;
+	Expect(Ok, "a very long path can be written and read", std::to_string(Path.size()) + " characters " + Writer.Error() + " " + Reader.Error());
+}
+
+static void AppIsKilled(const fs::path& Work)
+{
+	const fs::path Video = Work / "orphan.mp4";
+	const fs::path Note = Work / "orphan.txt";
+	fs::remove(Video);
+	fs::remove(Note);
+	// Pipe::Input, because an Output program is in a job on Windows, and that job would take the recorder with it.
+	StarProcess App;
+	StartChild(App, StarProcess::Pipe::Input, {"app", ToolFolder.u8string(), Video.u8string(), Note.u8string()});
+	unsigned long Number = 0;
+	for (const Clock::time_point Start = Clock::now(); Number == 0 && Since(Start) < 60.0;)
+	{
+		std::this_thread::sleep_for(std::chrono::milliseconds(20));
+		std::string Line;
+		std::ifstream File(Note);
+		if (std::getline(File, Line) && !File.eof()) { Number = std::strtoul(Line.c_str(), nullptr, 10); } // a whole line
+	}
+	const Watched Player(Number);
+	const bool Ran = Player.Runs();
+	App.Kill();
+	App.Finish(5.0);
+	const Clock::time_point Killed = Clock::now();
+	while (Player.Runs() && Since(Killed) < 5.0) { std::this_thread::sleep_for(std::chrono::milliseconds(10)); }
+	Expect(Ran && !Player.Runs(), "a player ends when the app is killed", Seconds(Since(Killed)) + ", number " + std::to_string(Number));
+	std::string Text;
+	while (Text.find(",30") == std::string::npos && Since(Killed) < 20.0)
+	{
+		std::this_thread::sleep_for(std::chrono::milliseconds(100));
+		Text = Describe(Video.u8string());
+	}
+	Expect(Text.find(",30") != std::string::npos, "a recorder still completes its file, with all 30 frames", Seconds(Since(Killed)) + " " + Text);
+}
+
 int main(int Argc, char** Argv)
 {
-	if (Argc < 3) { return 2; }
-	ToolFolder = fs::absolute(Argv[1]);
-	const fs::path Work = fs::absolute(Argv[2]);
+	const std::vector<std::string> Arguments = OwnArguments(Argc, Argv);
+	if (Arguments.size() < 3) { return 2; }
+	ThisProgram = fs::absolute(fs::u8path(Arguments[0])).u8string();
+	if (Arguments[1] == "child") { return PlayChild(Arguments); }
+	ToolFolder = fs::absolute(fs::u8path(Arguments[1]));
+	const fs::path Work = fs::absolute(fs::u8path(Arguments[2]));
 	fs::create_directories(Work);
 
 #if !defined(__APPLE__)
-	if (Argc > 3)
+	if (Arguments.size() > 3)
 	{
-		Cameras(std::atoi(Argv[3]));
+		Cameras(std::atoi(Arguments[3].c_str()));
 		std::printf("%s\n", Failures == 0 ? "ALL PASSED" : "FAILED");
 		return Failures == 0 ? EXIT_SUCCESS : EXIT_FAILURE;
 	}
@@ -262,13 +656,14 @@ int main(int Argc, char** Argv)
 		while (Reader.Read(Pixels.data())) {}
 		Stopper.join();
 	}
-	Expect(OpenHandles() == Before, "40 stops at random moments leak nothing", Seconds(Since(Start)));
+	Expect(NoLeak(Before), "40 stops at random moments leak nothing", Seconds(Since(Start)) + ", " + std::to_string(OpenHandles() - Before) + " more open");
 
 	{
 		std::ofstream(Work / "broken.mp4") << "this is not a video";
 		StarVideoReader Reader;
 		StarFrameRate Rate;
-		Expect(!Reader.Open((Work / "broken.mp4").u8string(), Rate) && !Reader.Error().empty(), "a broken file gives a reason", Reader.Error());
+		const bool Opened = Reader.Open((Work / "broken.mp4").u8string(), Rate);
+		Expect(!Opened && !Reader.Error().empty(), "a broken file gives a reason", Reader.Error());
 	}
 	{
 		std::ifstream Good(Work / fs::u8path(u8"gala \u00fcn\u00ef (1) & 50% 'x'.mp4"), std::ios::binary);
@@ -286,12 +681,28 @@ int main(int Argc, char** Argv)
 		StarProcess Child;
 		Child.Start(StarTool("ffmpeg"), {"-hide_banner", "-nosuchoption"}, StarProcess::Pipe::Input);
 		const std::vector<uint8_t> Lots(8 << 20);
-		Expect(!Child.Write(Lots.data(), Lots.size()) && Child.Finish(5.0) > 0, "writing to a program that quit is an error, not a crash", Child.Error());
+		const bool Written = Child.Write(Lots.data(), Lots.size());
+		const int Exit = Child.Finish(5.0); // negative on Windows, where FFmpeg returns its own error numbers
+		Expect(!Written && Exit != 0 && Exit != -1, "writing to a program that quit is an error, not a crash", Child.Error() + ", exit " + std::to_string(Exit));
 	}
 	{
+		const int Open = OpenHandles();
 		StarProcess Child;
-		Expect(!Child.Start(StarTool("missing"), {}, StarProcess::Pipe::Output) && !Child.Error().empty(), "a missing program gives a reason", Child.Error());
+		bool Started = false;
+		for (int Round = 0; Round < 40; ++Round)
+		{
+			Started = Child.Start(StarTool("missing"), {}, Round % 2 ? StarProcess::Pipe::Input : StarProcess::Pipe::Output) || Started;
+		}
+		Expect(!Started && !Child.Error().empty() && NoLeak(Open), "a missing program gives a reason and leaks nothing", Child.Error() + ", " + std::to_string(OpenHandles() - Open) + " more open");
 	}
+	ArgumentsArriveUnchanged();
+	QuietAndTalkativePrograms();
+	KillAndTimeLimit();
+	StartTogether();
+	ProgramsGetNothingElse();
+	BigPicture();
+	LongPath(Work);
+	AppIsKilled(Work);
 	{
 		StarVideoWriter Writer;
 		Writer.Open((Work / "aborted.mp4").u8string(), 1280, 720, 30);
@@ -309,7 +720,8 @@ int main(int Argc, char** Argv)
 		StarVideoWriter Writer;
 		std::thread Aborter([&Writer] { std::this_thread::sleep_for(std::chrono::milliseconds(40)); Writer.Abort(); });
 		const Clock::time_point Began = Clock::now();
-		const bool Opened = Writer.Open((Work / "cancelled.mp4").u8string(), 1280, 720, 30);
+		// 5K, because a small picture can be through before the abort when there is no graphics card to ask.
+		const bool Opened = Writer.Open((Work / "cancelled.mp4").u8string(), 5120, 2880, 30);
 		Aborter.join();
 		Expect(!Opened && Since(Began) < 1.0, "abort while the encoder is starting", Seconds(Since(Began)));
 	}
