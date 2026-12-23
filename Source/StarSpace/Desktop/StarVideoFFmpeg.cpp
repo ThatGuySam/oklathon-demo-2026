@@ -92,7 +92,7 @@ bool StarVideoReader::Open(const std::string& Path, StarFrameRate& OutRate)
 	const std::string Input = "file:" + Path;
 	if (!S.Child.Start(StarTool("ffprobe"),
 			{"-v", "error", "-protocol_whitelist", "file", "-select_streams", "V:0", "-show_entries",
-				"stream=avg_frame_rate,r_frame_rate", "-of", "default=noprint_wrappers=1", Input},
+				"stream=avg_frame_rate,r_frame_rate:format=format_name", "-of", "default=noprint_wrappers=1", Input},
 			StarProcess::Pipe::Output))
 	{
 		return S.Fail(S.Child.Error());
@@ -116,7 +116,7 @@ bool StarVideoReader::Open(const std::string& Path, StarFrameRate& OutRate)
 			Text.append(reinterpret_cast<const char*>(Buffer), Bytes);
 		}
 	}
-	if (Text.empty())
+	if (Text.find("frame_rate=") == std::string::npos)
 	{
 		const std::string Why = S.Child.Error();
 		return S.Fail(Why.empty() ? "the file has no video track" : Why);
@@ -131,9 +131,16 @@ bool StarVideoReader::Open(const std::string& Path, StarFrameRate& OutRate)
 			break;
 		}
 	}
+	// FFmpeg can miss the first keyframe when it loops these formats, and then skips pictures or shows none. Read starts them
+	// again instead, which takes under 0.1 s. "mpeg" is .ts, .mts, .m2ts, .mpg and .mpeg, and "asf" is .wmv.
+	bool Loops = true;
+	for (const char* Format : {"\nformat_name=mpeg", "\nformat_name=avi", "\nformat_name=asf"})
+	{
+		Loops = Loops && Text.find(Format) == std::string::npos;
+	}
 	const std::string Size = "w=" + std::to_string(Width) + ":h=" + std::to_string(Height);
-	S.Decode = {"-nostdin", "-hide_banner", "-loglevel", "error", "-protocol_whitelist", "file", "-stream_loop", "-1", "-i",
-		Input, "-map", "0:V:0", "-an", "-sn", "-dn", "-vf",
+	S.Decode = {"-nostdin", "-hide_banner", "-loglevel", "error", "-protocol_whitelist", "file", "-stream_loop",
+		Loops ? "-1" : "0", "-i", Input, "-map", "0:V:0", "-an", "-sn", "-dn", "-vf",
 		"scale=" + Size + ":force_original_aspect_ratio=decrease:flags=bicubic,pad=" + Size
 			+ ":x=(ow-iw)/2:y=(oh-ih)/2:color=black,setsar=1,fps=" + std::to_string(OutRate.Numerator) + "/"
 			+ std::to_string(OutRate.Denominator),
@@ -173,7 +180,7 @@ bool StarVideoReader::Read(uint8_t* To)
 				const std::string Why = S.Child.Error();
 				return S.Fail(Why.empty() ? "no video frames could be decoded" : Why);
 			}
-			S.Started = false; // FFmpeg loops the file itself. Some files cannot seek back, so those start again here.
+			S.Started = false; // FFmpeg did not loop this file, so start it again.
 		}
 		else if (!S.AnyFrame && !S.Child.Error().empty() && std::chrono::steady_clock::now() - Began > std::chrono::seconds(5))
 		{

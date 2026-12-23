@@ -6,6 +6,7 @@
 #include "StarTools.h"
 #include "StarVideo.h"
 
+#include <atomic>
 #include <chrono>
 #include <cstdio>
 #include <cstdlib>
@@ -125,6 +126,29 @@ static void WriteAndReadBack(const std::string& Path)
 	Expect(Count == Frames * 5 / 2 && Wrong == 0, "every frame arrives once, in order, through two loops", Speed);
 }
 
+// loop.m2ts holds the numbers 0 to 29 with one keyframe and B-frames. FFmpeg cannot loop such a file by itself.
+// Made with: ffmpeg -f rawvideo -pix_fmt bgra -video_size 320x180 -framerate 30 -i NUMBERED -pix_fmt yuv420p -c:v libx264 -crf 30 -g 30 loop.m2ts
+static void LoopTransportStream(const std::string& Path)
+{
+	constexpr int Frames = 30;
+	StarVideoReader Reader;
+	StarFrameRate Rate;
+	std::atomic<bool> Done{false};
+	std::thread Stopper([&Reader, &Done] { for (int Wait = 0; Wait < 100 && !Done; ++Wait) { std::this_thread::sleep_for(std::chrono::milliseconds(100)); } Reader.Stop(); });
+	std::vector<uint8_t> Pixels(StarVideoReader::FrameBytes);
+	int Wrong = 0;
+	int Count = 0;
+	Reader.Open(Path, Rate);
+	for (; Count < Frames * 5 / 2 && Reader.Read(Pixels.data()); ++Count)
+	{
+		Wrong += NumberOf(Pixels, StarVideoReader::Width, StarVideoReader::Height) != Count % Frames;
+	}
+	const std::string Why = Reader.Error();
+	Done = true;
+	Stopper.join();
+	Expect(Count == Frames * 5 / 2 && Wrong == 0, "a camcorder file loops from its first frame", std::to_string(Count) + " frames, " + std::to_string(Wrong) + " wrong " + Why);
+}
+
 #if !defined(_WIN32)
 // Graphics drivers can stop offering H.264 during a session. The next recording must still work.
 static void RefusedEncoder(const fs::path& Work)
@@ -223,6 +247,8 @@ int main(int Argc, char** Argv)
 	}
 #endif
 	WriteAndReadBack((Work / fs::u8path(u8"gala \u00fcn\u00ef (1) & 50% 'x'.mp4")).u8string());
+
+	LoopTransportStream((Work / "loop.m2ts").u8string());
 
 	const int Before = OpenHandles();
 	const Clock::time_point Start = Clock::now();
