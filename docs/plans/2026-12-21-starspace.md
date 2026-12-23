@@ -100,7 +100,7 @@ A packaged app differs from `UnrealEditor -game` in ways that needed changes:
 |---|---|---|
 | macOS, Apple silicon | Packaged with `scripts/package-mac.sh` | A Developer ID certificate to remove the first-launch warning |
 | iOS | Blocked | Epic's iOS component, a player that does not use FFmpeg, touch controls |
-| Linux | Blocked | Unreal for Linux on Tiki, which needs an Epic sign-in, and a port of the camera, file dialog and FFmpeg code |
+| Linux | Blocked | Unreal for Linux on Tiki, which needs an Epic sign-in, and a port of the camera and file dialog |
 | Windows | Blocked | A Windows PC with Unreal and Visual Studio, and the same port. Epic does not support building for Windows from a Mac |
 
 ### Proof for macOS 0.1.0
@@ -169,7 +169,27 @@ A review of 0.1.1 found the looping fault, a wrong recording time in the notes, 
 | Smoke test, playing a camcorder clip with an en dash in its name | PASS |
 | New H.264 check, given an H.264 file, an MPEG-4 file and no file | Passes, stops and stops |
 
-Not tested: Windows, a real webcam on Linux, the last two changes to `StarVideoFFmpeg.cpp` on Linux, any of the new code inside Unreal on Linux, and a recording larger than 4096x2304.
+### Windows helper code, 2026-12-23
+
+`Windows/StarProcessWindows.cpp` starts FFmpeg on Windows. The Native workflow builds it with Microsoft's compiler and tests it on GitHub, beside the Linux code. **It has not run on Windows yet.** The first run of that workflow is the first time. This is what it is written to do:
+
+- FFmpeg gets its own pipes and nothing else the app has open, and no window appears.
+- If the app dies, Windows ends every FFmpeg that is playing. One that is recording still completes its file.
+- Stop does not hang. Reads give up after 0.05 seconds, killing FFmpeg ends a write, and the wait for a dead FFmpeg ends after 5 seconds. One case is left, as on the other systems: a write waits as long as a graphics driver keeps a killed FFmpeg alive.
+- Paths can hold any character. Video and recording paths can be longer than 260 characters. The path of the app itself cannot.
+- The review of the first draft found four faults. It would not have compiled inside Unreal, a 5K picture went to Windows as one 59 MB write, which can fail, it started a thread in a way Microsoft advises against, and Stop could wait forever.
+- The new tests cover arguments, talkative programs, time limits, programs started together, a 5K picture, a long path, and an app that is killed. They run on every system. Nothing tests that no window appears.
+
+| Check, 2026-12-23 | Result |
+|---|---|
+| Windows file with Unreal's own Windows headers, llvm-mingw on this Mac | The draft fails. The new file compiles without warnings |
+| Windows tests, llvm-mingw on this Mac | Compile and link. Nothing here can run them |
+| Native tests on this Mac | 28 process, video and recording checks and 26 calibration checks pass |
+| Same tests with the Mac's protection against shared pipes removed | The two checks for it fail, as they should |
+| Native and camera tests on Tiki (Linux) with our FFmpeg 9.0.3 | All pass, recording with NVENC |
+| Same tests on Tiki with NVENC refused, as on GitHub's Linux machine, which has no graphics card | One check failed, because recording started before it could be cancelled. It now uses a 5K picture, and all pass |
+
+Not tested: anything on Windows, a real webcam on Linux, any of the new code inside Unreal on Windows or Linux, and a recording larger than 4096x2304.
 
 ### Proof for macOS 0.1.1
 

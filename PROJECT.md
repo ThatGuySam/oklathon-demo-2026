@@ -41,7 +41,7 @@ Read README.md for onboarding, AGENTS.md for contribution rules and docs/researc
 | `scripts/ffmpeg/fetch.sh mac` | Download our FFmpeg into `Binaries/ThirdParty/FFmpeg/Mac` and check its hash | `./Launch.command --check` finds `ffmpeg` and `ffprobe` |
 | `./Launch.command --check` | Inspect local prerequisites | Ready message |
 | `./Launch.command --build` | Compile StarSpaceEditor locally | Successful build |
-| `cmake -S tests -B Saved/native -DTOOLS="$PWD/Binaries/ThirdParty/FFmpeg/Mac" && cmake --build Saved/native && ctest --test-dir Saved/native --output-on-failure` | Test the FFmpeg, camera and calibration code locally without Unreal. Run `scripts/ffmpeg/fetch.sh mac` first | Every test passes |
+| `cmake -S tests -B Saved/native -DTOOLS="$PWD/Binaries/ThirdParty/FFmpeg/Mac" && cmake --build Saved/native && ctest --test-dir Saved/native --output-on-failure` | Test the FFmpeg, camera and calibration code locally without Unreal. Run `scripts/ffmpeg/fetch.sh mac` first. `.github/workflows/native.yml` has the same steps for Windows and Linux | Every test passes |
 | `./Launch.command -StarSmoke` | Run the viewport test and write captures locally | Passed message, then inspect Saved/StarSmoke and Saved/Movies |
 | `./Launch.command` | Build and run the studio locally | The venue appears |
 | `scripts/unreal/make-materials.sh` | Rebuild `Content/Materials` locally | Two saved materials |
@@ -55,7 +55,7 @@ Run `./Launch.command` from this checkout. StarSpace opens no port. The engine's
 
 ## Environments and publication
 
-The GitHub repository has been public since 2026-12-21, so commits and release files are visible to everyone. Main runs Guardrails on push. There is no deployment target. Commit, push and release only with explicit authority.
+The GitHub repository has been public since 2026-12-21, so commits and release files are visible to everyone. Main runs Guardrails on push. It also runs Native, on Windows and Linux, when the FFmpeg, camera or calibration code or its tests change. Never put Unreal files on those machines, because this repository is public. There is no deployment target. Commit, push and release only with explicit authority.
 
 To release, set `ProjectVersion` in `Config/DefaultGame.ini` and the year in `Packaging/LICENSE.txt`, then run `scripts/package-mac.sh`. It stops if a check or the smoke test fails. Keep the screen unlocked, because the app waits forever for its window on a locked Mac. With `-RenderOffScreen -ResX=1600 -ResY=900` the smoke test needs no screen, but it does not test the window. Unzip the result in a new folder and run the smoke test there with `-sm5`, the path M1 Macs use. Then push and create the release from that commit. The release page needs the FFmpeg credit with its source link, and both Unreal notices from `LICENSE.txt`. The app has an ad-hoc signature and is not notarized. Do not add the engine's `DesktopPlatform` module or anything else from its Developer or Editor folders to the runtime module, because Epic's license keeps those out of public downloads.
 

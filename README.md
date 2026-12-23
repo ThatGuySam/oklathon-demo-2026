@@ -23,8 +23,8 @@ The downloaded app keeps recordings in `~/Library/Application Support/Epic/StarS
 |---|---|
 | macOS, Apple silicon | Available |
 | macOS, Intel | Not built. The FFmpeg inside the app is for Apple silicon only |
-| Windows | Not built. Needs a Windows PC with Unreal Engine, and a port of the camera, file dialog and FFmpeg code |
-| Linux | Not built. Needs Unreal Engine for Linux, and the same port |
+| Windows | Not built. The code that runs FFmpeg is written. Still needs a Windows PC with Unreal Engine, and a port of the camera and file dialog |
+| Linux | Not built. Needs Unreal Engine for Linux, and a port of the camera and file dialog |
 | iOS | Not built. Needs Epic's iOS component, a new video player because iOS cannot run FFmpeg, and touch controls |
 
 StarSpace uses Unreal® Engine. Unreal® is a trademark or registered trademark of Epic Games, Inc. in the United States of America and elsewhere.
@@ -135,7 +135,7 @@ These are project estimates. There are no benchmarks yet.
 | **Playback and recording** | M2 Pro, M3 Pro or better, 32 GB | 8-core CPU, 32 GB, RTX 3060 12 GB, RTX 4060 or RX 7600 | 8-core CPU, 32 GB, RTX 3060 12 GB or RTX 4060 |
 | **Free SSD space** | 150 GB | 150 GB | 150 GB |
 
-The Windows and Linux floors are below Epic's editor recommendations. Porting means replacing the AVFoundation camera code and the launcher on both systems, and the FFmpeg process code on Windows.
+The Windows and Linux floors are below Epic's editor recommendations. Porting means replacing the AVFoundation camera code and the launcher on both systems.
 
 To test a machine, run at 1920x1080 on a 60 Hz display for 10 minutes per stage: building only, with 1080p video, with recording, then with the camera. Discard the first run. Look for a 95th percentile frame time of 16.7 ms or less, a recorded frame count within 1% of duration x 30, and no steady memory growth.
 
@@ -207,6 +207,10 @@ turns on a camera or changes your saved corners.
 `bash scripts/verify.sh` validates the starter contract, manifests, profile
 definitions, Bun tests, shell syntax, and pinned GitHub Action references.
 Active stack profiles add their own checks.
+
+The Native workflow builds the FFmpeg, camera and calibration code on GitHub's
+Windows and Linux machines and tests it with the FFmpeg we ship. It has no
+Unreal and no camera, so it does not show that the app runs there.
 
 Repository rulesets are preferred when the owner and GitHub plan support them.
 The settings plan reports an unavailable ruleset as a capability gap while

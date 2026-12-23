@@ -1,0 +1,75 @@
+name: Native
+
+# Builds and tests the parts of StarSpace that need no Unreal, with the FFmpeg we ship.
+# This repository is public: never put engine source, headers or libraries on these machines or in a cache.
+
+on:
+  push:
+    branches:
+      - main
+    paths:
+      - .gitattributes
+      - .github/workflows/native.yml
+      - scripts/ffmpeg/SHA256SUMS
+      - scripts/ffmpeg/fetch.sh
+      - Source/StarSpace/Desktop/*FFmpeg.cpp
+      - Source/StarSpace/PosixOS/**
+      - Source/StarSpace/StarCalibration.h
+      - Source/StarSpace/StarCameraSource.h
+      - Source/StarSpace/StarProcess.h
+      - Source/StarSpace/StarTools.h
+      - Source/StarSpace/StarVideo.h
+      - Source/StarSpace/Windows/StarProcessWindows.cpp
+      - tests/*
+      - "!tests/*.test.ts"
+  workflow_dispatch:
+
+concurrency:
+  group: native-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  native:
+    name: native (${{ matrix.system }})
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - system: windows
+            runner: windows-latest
+            folder: Win64
+            # Visual C++ 14.44. Unreal 5.9 prefers that or 14.50, and the machine's own default is newer.
+            toolset: v143
+          - system: linux
+            runner: ubuntu-latest
+            folder: Linux
+            toolset: ""
+    defaults:
+      run:
+        shell: bash
+    env:
+      SYSTEM: ${{ matrix.system }}
+      TOOLS: Binaries/ThirdParty/FFmpeg/${{ matrix.folder }}
+      TOOLSET: ${{ matrix.toolset }}
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Get the FFmpeg we ship
+        run: bash scripts/ffmpeg/fetch.sh "$SYSTEM"
+
+      - name: Build
+        run: |
+          cmake -S tests -B Saved/native -DTOOLS="$TOOLS" ${TOOLSET:+-T "$TOOLSET"}
+          cmake --build Saved/native --config Release --parallel
+
+      # Verbose, because the log is the only measurement of pipe speed on Windows.
+      - name: Test
+        run: ctest --test-dir Saved/native --build-config Release --no-tests=error --verbose
