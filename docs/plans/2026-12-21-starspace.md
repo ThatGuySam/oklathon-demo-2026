@@ -234,19 +234,19 @@ Not tested: 5K on a real screen, any other Mac, and the new limit for tall windo
 
 ### Proof for macOS 0.1.1
 
-**This file does not have the fixes of the second review. Package and test 0.1.1 again before publishing it.** The file is `StarSpace-0.1.1-macos-arm64.zip`, SHA-256 `477115064e54ab6ef60382486b38d1de3275a581ac7b99475f64ec8a9c8f8e0d`, built after the review. Checks ran on this Mac on an unzipped copy outside this checkout.
+The file is `StarSpace-0.1.1-macos-arm64.zip`, 382,448,366 bytes, SHA-256 `c34cf5ab76bbe5f1f5a92bcd992caca9c42d6694d496797bb7d7c0ac2a5d8300`, built from `12629bb` with the fixes of both reviews. Checks ran on this Mac on a copy that `unzip` unpacked outside this checkout. The screen was unlocked, and other work kept the Mac busy (load 10 to 18).
 
 | Check on this file, 2026-12-23 | Result |
 |---|---|
-| Path check, FFmpeg libraries and native tests in `scripts/package-mac.sh` | Pass |
-| Smoke test, default path and `-sm5`, both with `-RenderOffScreen` | PASS. Every FFmpeg seen running was the one in `Contents/Helpers` |
-| Recordings from both runs | H.264, 30 fps, and all frames decode |
-| Camcorder clip with an en dash in its name, `-sm5` run | Plays and loops |
+| Path check, FFmpeg libraries, native tests and smoke test in `scripts/package-mac.sh` | Pass |
+| Smoke test in a window, 3456x2168, playing the numbered 4K60 HEVC `.ts` clip | PASS. 108 pictures, two loops, none repeats, longest still none |
+| The same with `-sm5` and the numbered 1080p60 `.mts` clip | PASS. 109 pictures, two loops, none repeats |
+| The same with `-RenderOffScreen` at 2160x3840 | PASS. 113 pictures, two loops, none repeats |
+| All six recordings (the numbers above come from the projector ones) | H.264 at the size of the window |
+| Screenshots from both window runs, looked at by eye | Venue, clip, warped picture, controls and shortcuts look right |
 | Signature after `unzip`, and after running | Valid |
 
-The screen was locked during these runs, and then the app waits forever for its window. So `scripts/package-mac.sh` stopped at the smoke test. The same app passed it with `-RenderOffScreen`, and the last lines of the script were run by hand. **This file has not been tested with a window on screen.** The same code was, in the editor build.
-
-These ran on the file from the day before, which differs only in how videos loop.
+These ran on an earlier 0.1.1 file and were not repeated. Since then the way videos loop, the pipe for recordings, the limit for tall windows and the smoke test have changed.
 
 | Check on the earlier file, 2026-12-22 | Result |
 |---|---|
@@ -263,4 +263,4 @@ Unreal has no licence text for Apple's `libmetalirconverter.dylib`, which is in 
 
 Not tested: a copy downloaded with a browser, another Mac, a real M1, macOS 14 to 26, the camera in this build, a real projector, and a long run.
 
-Next: package 0.1.1 again, run the smoke test in a window with the screen unlocked, publish 0.1.1 as a pre-release and have Sam try the download.
+Next: publish 0.1.1 as a pre-release and have Sam try the download.
