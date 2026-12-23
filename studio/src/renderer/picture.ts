@@ -1,4 +1,5 @@
 // The picture for both walls. The preview and every output draw it with this one class.
+import type { Flash } from "./link";
 import type { Person, Settings, Wall } from "../shared/types";
 import { BEAM_BOTTOM, LENGTH, PICTURE_H, PICTURE_PX, openings, stems } from "../scene/geometry";
 import { drawAvatar } from "../tracking/avatar";
@@ -8,7 +9,7 @@ import { drawPlay, type PlayState } from "./play";
 const BUILT_IN = "./media/starspace-show.mp4";
 const { width: W, height: H } = PICTURE_PX;
 
-export interface PictureFrame { people: Person[]; play: PlayState | null; timeMs: number }
+export interface PictureFrame { people: Person[]; play: PlayState | null; timeMs: number; flash?: Flash }
 
 export class Picture {
   readonly front = canvas();
@@ -64,6 +65,14 @@ export class Picture {
 
   /** Returns false when nothing changed, so the caller can skip the upload to the graphics card. */
   draw(settings: Settings, frame: PictureFrame, withEast: boolean): boolean {
+    if (frame.flash) {
+      for (const ctx of withEast ? [this.frontCtx, this.eastCtx] : [this.frontCtx]) {
+        ctx.fillStyle = frame.flash === "white" ? "#fff" : "#000";
+        ctx.fillRect(0, 0, W, H);
+      }
+      this.drawnTest = "";
+      return true;
+    }
     const calm = frame.people.length === 0 && frame.play === null;
     const test = settings.view.testPattern ? (withEast ? "both" : "front") : "";
     if (test && calm && this.drawnTest === test) return false;

@@ -2,7 +2,7 @@ import "../ui/style.css";
 import { verdict } from "../light";
 import { resolveSpec } from "../projectors";
 import { createScene, type Overlay, type ViewName } from "../scene";
-import type { Person, Settings, Wall } from "../shared/types";
+import type { Corners, Person, Settings, Wall } from "../shared/types";
 import type { Tracker } from "../tracking";
 import { cornerHandles } from "../ui/corners";
 import { dayBar } from "../ui/day";
@@ -10,7 +10,7 @@ import { button, choice, h, toggle } from "../ui/dom";
 import { heatLayer } from "../ui/heatmap";
 import { createPanel, type TrackingView, type Verdict } from "../ui/panel";
 import { roundCorners, withCount } from "./defaults";
-import { sendFrame } from "./link";
+import { sendFrame, type Flash } from "./link";
 import { Picture } from "./picture";
 import { Play } from "./play";
 import { pretendDancer } from "./pretend";
@@ -27,7 +27,18 @@ const stage = document.querySelector<HTMLElement>("#stage")!;
 const canvas = document.querySelector<HTMLCanvasElement>("#scene")!;
 
 const picture = new Picture(() => panel.notice(picture.problem));
-const studio = createScene({ canvas, front: picture.front, east: picture.east });
+let flash: Flash = null;
+const studio = openScene();
+
+function openScene(): ReturnType<typeof createScene> {
+  try {
+    return createScene({ canvas, front: picture.front, east: picture.east });
+  } catch (error) {
+    // Without this the window would stay blank with no reason given.
+    stage.append(h("p", { class: "no-graphics", aria: { role: "alert" } }, error instanceof Error ? error.message : "The 3D view could not start."));
+    throw error;
+  }
+}
 const play = new Play();
 let people: Person[] = [];
 let tracker: Tracker | null = null;
@@ -75,11 +86,20 @@ const overlayChoice = choice<Overlay>({
   onChange: setOverlay,
 });
 const views = h("div", { class: "views" },
-  ...([["front", "Front"], ["corner", "Corner"], ["east", "East"], ["audience", "Up close"], ["overview", "Overview"]] as const)
-    .map(([name, label]) => button(label, () => studio.setView(name))));
-const throws = toggle({ key: "throws", label: "Show beams", value: true, onChange: (on) => studio.setThrows(on) });
+  ...([["front", "Front"], ["corner", "Corner"], ["east", "East"], ["audience", "Up close"], ["far", "Far away"], ["overview", "Overview"]] as const)
+    .map(([name, label]) => button(label, () => {
+      studio.setView(name);
+      // From above, the beams are the point.
+      if (name === "overview") showBeams(true);
+    })));
+const throws = toggle({ key: "throws", label: "Show beams", value: false, onChange: (on) => studio.setThrows(on) });
 stage.append(heat.element, h("div", { class: "stage-top" }, views, h("div", { class: "stage-tools" }, overlayChoice, throws)), heat.legend, day.element);
 
+function showBeams(on: boolean): void {
+  const input = throws.querySelector("input");
+  if (input) input.checked = on;
+  studio.setThrows(on);
+}
 function setOverlay(next: Overlay): void {
   studio.setOverlay(next);
   heat.show(next);
@@ -184,10 +204,22 @@ function markWall(): void {
   }
   const view = h("canvas", { width: tracker.video.videoWidth, height: tracker.video.videoHeight });
   const frame = h("div", { class: "camera-frame" }, view);
+  const said = h("p", { class: "note", aria: { role: "status" } }, "Sending to a projector already? Find it for me turns the wall black, then white, for about two seconds.");
+  const findIt = button("Find it for me", async () => {
+    if (flash || !tracker) return;
+    findIt.disabled = true;
+    said.textContent = "Looking. Keep the camera still and stay out of the beam.";
+    const found = await findWall(tracker.video);
+    findIt.disabled = false;
+    said.textContent = found ? "Found it. Check the corners and drag any that are off." : "Could not find the picture. Check that the projector is on and the camera sees all of it, or drag the corners yourself.";
+    if (!found) return;
+    handles.set(found);
+    store.change((d) => { d.tracking.wallCorners = roundCorners(found); });
+  });
   const dialog: HTMLDialogElement = h("dialog", { class: "camera-dialog", aria: { label: "Mark the wall" } },
     h("h2", {}, "Mark the wall"),
     h("p", {}, "Drag each number to that corner of the projected picture. Start at the top left. You can also press 1 to 4 and use the arrow keys."),
-    frame, h("div", { class: "buttons" }, button("Done", () => dialog.close(), { class: "primary" })));
+    said, frame, h("div", { class: "buttons" }, findIt, button("Done", () => dialog.close(), { class: "primary" })));
   const handles = cornerHandles({
     box: frame, corners: store.current.tracking.wallCorners,
     onChange: (corners) => store.change((d) => { d.tracking.wallCorners = roundCorners(corners); }),
@@ -205,6 +237,29 @@ function markWall(): void {
   copy();
 }
 
+/** Shows black, then white, and compares what the camera saw. */
+async function findWall(video: HTMLVideoElement): Promise<Corners | null> {
+  const wait = (ms: number) => new Promise((done) => setTimeout(done, ms));
+  const width = 640, height = Math.round((640 * video.videoHeight) / video.videoWidth);
+  const look = () => {
+    const ctx = h("canvas", { width, height }).getContext("2d", { willReadFrequently: true })!;
+    ctx.drawImage(video, 0, 0, width, height);
+    return ctx.getImageData(0, 0, width, height);
+  };
+  try {
+    const { autoWallCorners } = await import("../tracking");
+    // Cameras and projectors both run late, and the camera needs time to settle.
+    flash = "black";
+    await wait(1000);
+    const black = look();
+    flash = "white";
+    await wait(1000);
+    return autoWallCorners(black, look());
+  } finally {
+    flash = null;
+  }
+}
+
 function pickFile(): Promise<string | null> {
   return new Promise((resolve) => {
     const input = h("input", { type: "file", accept: "video/*" });
@@ -220,7 +275,7 @@ const back = h("p", { class: "toast", hidden: true, aria: { role: "status" } }, 
 const confirmHide = button("Hide controls now", () => { ask.close(); requestHidden(true); }, { class: "primary" });
 const ask: HTMLDialogElement = h("dialog", { class: "ask", aria: { labelledby: "ask-title" } },
   h("h2", { id: "ask-title" }, "Hide every control?"),
-  h("p", {}, "Only the picture will show. Moving the mouse will not bring the controls back."),
+  h("p", {}, "Only the building will show. Moving the mouse will not bring the controls back."),
   h("p", { class: "ask-key" }, "To bring them back, press ", h("kbd", {}, "H"), " or ", h("kbd", {}, "Esc"), "."),
   h("div", { class: "buttons" }, confirmHide, button("Cancel", () => ask.close())));
 document.body.append(ask, back);
@@ -239,6 +294,7 @@ function setHidden(on: boolean): void {
   hidden = on;
   root.classList.toggle("bare", on);
   studio.setThrows(!on && throws.querySelector("input")?.checked === true);
+  studio.setInteractive(!on);
   studio.setOverlay(on ? "none" : currentOverlay());
   if (on) void root.requestFullscreen?.().catch(() => undefined);
   else if (document.fullscreenElement) void document.exitFullscreen();
@@ -251,7 +307,7 @@ function currentOverlay(): Overlay {
 document.addEventListener("fullscreenchange", () => { if (!document.fullscreenElement && hidden) requestHidden(false); });
 window.addEventListener("keydown", (event) => {
   if (event.ctrlKey || event.metaKey || event.altKey || event.repeat) return;
-  const typing = event.target instanceof HTMLInputElement && ["number", "date", "text"].includes(event.target.type);
+  const typing = (event.target instanceof HTMLInputElement && ["number", "date", "text"].includes(event.target.type)) || event.target instanceof HTMLSelectElement;
   if (hidden && (event.key === "Escape" || event.key.toLowerCase() === "h")) {
     event.preventDefault();
     requestHidden(false);
@@ -277,13 +333,26 @@ if (store.current.view.hideControls && !demo) {
 }
 const viewName = params.get("camera");
 if (viewName) studio.setView(viewName as ViewName);
+if (params.has("beams")) showBeams(true);
 apply(store.current);
-if (demo) studio.settle();
+if (demo) {
+  studio.settle();
+  // scripts/proof.ts compares what the graphics card draws with the light module's numbers.
+  Object.assign(window, { measure: studio.measure });
+}
 const seek = Number(params.get("seek") ?? NaN);
 if (Number.isFinite(seek)) picture.video.addEventListener("loadeddata", () => { picture.video.currentTime = seek; }, { once: true });
 
+canvas.addEventListener("webglcontextlost", () => {
+  console.error("The graphics card stopped drawing.");
+  panel.notice("The graphics card stopped drawing. If the view does not come back, restart the app.");
+});
+canvas.addEventListener("webglcontextrestored", () => panel.notice(picture.problem));
+
 let last = performance.now();
 let drawn = 0;
+/** Slow graphics cards get a new picture every second frame. The view and the fish still move on every frame. */
+let every = 1;
 function frame(now: number): void {
   requestAnimationFrame(frame);
   const settings = store.current;
@@ -294,8 +363,9 @@ function frame(now: number): void {
 
   const state = playing ? play.state : null;
   const east = settings.projectors.some((p) => p.enabled && p.wall === "east");
-  if (picture.draw(settings, { people, play: state, timeMs: now }, east)) studio.pictureChanged();
-  sendFrame({ time: picture.video.currentTime, playing: settings.show.playing, people, play: state });
+  if (drawn > 120 && studio.stats.fps > 0 && studio.stats.fps < 45) every = 2;
+  if (drawn % every === 0 && picture.draw(settings, { people, play: state, timeMs: now, flash }, east)) studio.pictureChanged();
+  sendFrame({ time: picture.video.currentTime, playing: settings.show.playing, people, play: state, flash });
   studio.render(now);
   heat.place(hidden ? [] : studio.labels());
 
@@ -305,13 +375,14 @@ function frame(now: number): void {
   root.dataset.ms = studio.stats.ms.toFixed(1);
   root.dataset.ratio = studio.stats.pixelRatio.toFixed(2);
   const settled = settings.view.testPattern || picture.problem !== null || (picture.ready && !picture.video.seeking);
+  root.dataset.state = `drawn ${drawn}, video ${picture.video.readyState}/${picture.video.networkState}${picture.video.seeking ? " seeking" : ""}`;
   if (drawn > 30 && settled) root.dataset.ready = "1";
 }
 requestAnimationFrame(frame);
 
 function fromAddress(draft: Settings): void {
-  const count = Number(params.get("count") ?? 1);
-  if (count === 2 || count === 3) draft.projectors = withCount(draft.projectors, count);
+  const count = Number(params.get("count") ?? 2);
+  if (count === 1 || count === 2 || count === 3) draft.projectors = withCount(draft.projectors, count);
   draft.conditions.time = params.get("time") ?? draft.conditions.time;
   draft.conditions.date = params.get("date") ?? draft.conditions.date;
   draft.conditions.canopyLamps = params.has("lamps");

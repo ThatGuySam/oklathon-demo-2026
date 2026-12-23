@@ -158,7 +158,8 @@ export function lampLux(lamp: Vec3, point: Vec3, normal: Vec3): number {
 }
 
 function wallMean(wall: Wall, value: (point: Vec3) => number): number {
-  const nx = 48, ny = 24;
+  // Each stem throws an 18 cm lamp shadow beside it. Steps of 8 cm see it. Wider ones miss it or count it twice.
+  const nx = 384, ny = 48;
   let sum = 0;
   for (let i = 0; i < nx; i++) {
     for (let j = 0; j < ny; j++) sum += value(onWall(wall, ((i + 0.5) / nx) * LENGTH, 0, ((j + 0.5) / ny) * BEAM_BOTTOM));
@@ -166,12 +167,15 @@ function wallMean(wall: Wall, value: (point: Vec3) => number): number {
   return sum / (nx * ny);
 }
 
+let luxPerCandela = 0;
+
 /** Candela for each canopy lamp so that the front wall averages this many lux. */
 export function lampCandela(averageLux: number): number {
-  const lamps = canopyLamps();
-  const normal = wallNormal("front");
-  const each = wallMean("front", (p) => lamps.reduce((sum, lamp) => sum + lampLux(lamp, p, normal), 0));
-  return averageLux / each;
+  if (!luxPerCandela) {
+    const lamps = canopyLamps(), normal = wallNormal("front");
+    luxPerCandela = wallMean("front", (p) => lamps.reduce((sum, lamp) => sum + lampLux(lamp, p, normal), 0));
+  }
+  return averageLux / luxPerCandela;
 }
 
 /** Share of an even sky's light on the front wall that gets in under the canopy. */
@@ -186,13 +190,14 @@ export function meanCanopyOpenSky(): number {
 
 /**
  * Exposure in 1 / (cd/m²). "eye" follows the scene with the key-value curve of Krawczyk and others (2005), so night
- * still looks like night. "camera" stays at f/2.8, 1/15 s, ISO 1600.
+ * still looks like night. It also holds back for sunlit concrete, so that keeps its texture. "camera" stays at f/2.8,
+ * 1/15 s, ISO 1600.
  */
-export function exposureFor(mode: "eye" | "camera", averageLuminance: number): number {
+export function exposureFor(mode: "eye" | "camera", averageLuminance: number, sunlitLuminance = 0): number {
   if (mode === "camera") {
     const ev100 = Math.log2((2.8 * 2.8) / (1 / 15)) - Math.log2(1600 / 100);
     return 1 / (1.2 * 2 ** ev100);
   }
   const l = Math.max(averageLuminance, 1e-3);
-  return (1.03 - 2 / (2 + Math.log10(l + 1))) / l;
+  return Math.min((1.03 - 2 / (2 + Math.log10(l + 1))) / l, sunlitLuminance > 0 ? 0.55 / sunlitLuminance : Infinity);
 }

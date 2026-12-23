@@ -1,5 +1,5 @@
 import { projectorLux, wallLux, type verdict } from "../light";
-import { projectors, resolveSpec } from "../projectors";
+import { customProjector, findProjector, projectors, resolveSpec } from "../projectors";
 import { ASSUMED_DATE, placeForSlice, roundCorners, withCount } from "../renderer/defaults";
 import type { Store } from "../renderer/store";
 import { PROJECTOR_COLOURS } from "../scene";
@@ -44,6 +44,8 @@ export function createPanel(store: Store, actions: PanelActions): Panel {
   const noticeBox = h("p", { class: "notice", hidden: true, aria: { role: "status" } });
   const trackingText = h("p", { class: "note", aria: { role: "status" } });
   const problemBoxes = new Map<string, HTMLElement>();
+  /** Brings a card's headings and zoom range up to date while someone types, without replacing the box they type in. */
+  const refresh = new Map<string, () => void>();
   const openDetails = new Set<string>();
   let displays: DisplayInfo[] = [];
   let track: TrackingView = { message: "Tracking is off.", fps: 0, state: "off", cameras: [], pretend: false };
@@ -62,6 +64,7 @@ export function createPanel(store: Store, actions: PanelActions): Panel {
       if (mine) draft.projectors[index] = edit(mine) ?? mine;
     });
     if (redraw) rebuild();
+    else refresh.get(id)?.();
   };
 
   function projectorSection(settings: Settings): HTMLElement {
@@ -107,8 +110,6 @@ export function createPanel(store: Store, actions: PanelActions): Panel {
     };
 
     const throwMin = spec?.throwMin ?? 0.1, throwMax = spec?.throwMax ?? 10;
-    const fixedLens = throwMax - throwMin < 0.005;
-
     return h("article", { class: "card" },
       h("div", { class: "row" }, h("h3", {}, dot, `Projector ${index + 1}`),
         toggle({ key: k("enabled"), label: "On", value: setup.enabled, onChange: (on) => editProjector(id, (p) => { p.enabled = on; }) })),
@@ -122,7 +123,7 @@ export function createPanel(store: Store, actions: PanelActions): Panel {
         }, true),
       }),
       projectors.length === 0 && h("p", { class: "note" }, "No checked models are in the list yet. Type the numbers from the maker's spec sheet below."),
-      spec && specDetails(setup, spec),
+      specDetails(setup, spec),
       problems,
       details(k("place"), "Position and aim",
         selectField({
@@ -147,16 +148,11 @@ export function createPanel(store: Store, actions: PanelActions): Panel {
           numberField({ key: k("y"), label: "Lens height", unit: "m", value: setup.position[1], min: 0, max: 30, step: 0.1, onChange: (v) => place("position", "up", v) }),
           numberField({ key: k("ax"), label: "Aim along", unit: "m", value: along(setup.target), min: -10, max: 40, step: 0.1, onChange: (v) => place("target", "along", v) }),
           numberField({ key: k("ay"), label: "Aim height", unit: "m", value: setup.target[1], min: -5, max: 20, step: 0.1, onChange: (v) => place("target", "up", v) })),
-        fixedLens
-          ? h("p", { class: "note" }, `Fixed lens. Throw ratio ${throwMin}.`)
-          : slider({
-              key: k("throw"), label: "Zoom, as a throw ratio", value: setup.throwRatio, min: throwMin, max: throwMax, step: 0.01,
-              show: (v) => v.toFixed(2), onChange: (v) => editProjector(id, (p) => { p.throwRatio = v; }),
-            }),
         slider({
-          key: k("loss"), label: "Rated light that reaches the wall", value: setup.lightLoss, min: 0.1, max: 1, step: 0.01, show: percent,
-          onChange: (v) => editProjector(id, (p) => { p.lightLoss = v; }),
+          key: k("throw"), label: "Zoom, as a throw ratio", value: setup.throwRatio, min: throwMin, max: throwMax, step: 0.01,
+          show: (v) => v.toFixed(2), onChange: (v) => editProjector(id, (p) => { p.throwRatio = v; }),
         }),
+        h("p", { class: "note", hidden: true }),
         h("div", { class: "buttons" },
           button("Move it to fit", () => editProjector(id, tryPlace, true), { key: k("fit") }),
           button("Set output corners from this position", () => editProjector(id, (p) => {
@@ -165,16 +161,41 @@ export function createPanel(store: Store, actions: PanelActions): Panel {
           }), { key: k("corners") }))));
   }
 
-  function specDetails(setup: ProjectorSetup, spec: ProjectorSpec): HTMLElement {
+  function specDetails(setup: ProjectorSetup, known: ProjectorSpec | null): HTMLElement {
     const { id } = setup;
+    // A bad value in the settings file must not take away the boxes that can mend it.
+    const spec: ProjectorSpec = known ?? { ...(findProjector(setup.spec) ?? customProjector()), ...setup.custom };
     const set = <K extends keyof ProjectorSpec>(name: K, value: ProjectorSpec[K]) =>
       editProjector(id, (p) => { p.custom = { ...p.custom, [name]: value }; });
     const number = (name: "lumens" | "width" | "height" | "throwMin" | "throwMax" | "shiftV" | "shiftH", label: string, min: number, max: number, step: number, unit?: string) =>
       numberField({ key: `${id}.${name}`, label, value: spec[name], min, max, step, ...(unit ? { unit } : {}), onChange: (v) => { if (v !== null) set(name, v); } });
     const optional = (name: "contrast" | "noiseDb" | "watts" | "weightKg", label: string, min: number, max: number, unit?: string) =>
       numberField({ key: `${id}.${name}`, label, value: spec[name], min, max, optional: true, ...(unit ? { unit } : {}), onChange: (v) => set(name, v) });
-    const changed = setup.spec !== "custom" && Object.keys(setup.custom ?? {}).length > 0;
-    return details(`${id}.values`, `${spec.lumens.toLocaleString("en-US")} lumens, ${spec.width} x ${spec.height}`,
+    const heading = h("span", {});
+    const reset = button("Go back to the maker's numbers", () => editProjector(id, ({ custom: _gone, ...p }) => p, true));
+    const update = () => {
+      const now = store.current.projectors.find((p) => p.id === id);
+      if (!now) return;
+      const changed = now.spec !== "custom" && Object.keys(now.custom ?? {}).length > 0;
+      reset.hidden = !changed;
+      try {
+        const next = resolveSpec(now);
+        heading.textContent = `${next.lumens.toLocaleString("en-US")} lumens, ${next.width} x ${next.height}${changed ? ", changed" : ""}`;
+        const zoom = body.querySelector<HTMLInputElement>(`[data-key="${CSS.escape(`${id}.throw`)}"]`);
+        if (zoom) {
+          zoom.min = String(next.throwMin);
+          zoom.max = String(next.throwMax);
+          const fixed = isFixed(next), field = zoom.closest<HTMLElement>(".field"), note = field?.nextElementSibling;
+          if (field) field.hidden = fixed;
+          if (note instanceof HTMLElement) {
+            note.hidden = !fixed;
+            note.textContent = `Fixed lens. Throw ratio ${next.throwMin}.`;
+          }
+        }
+      } catch { /* The problem list says what is wrong. */ }
+    };
+    refresh.set(id, update);
+    return details(`${id}.values`, heading,
       h("div", { class: "grid" },
         number("lumens", "Brightness", 1, 200_000, 100, "lm"),
         optional("contrast", "Contrast", 1, 100_000_000, ": 1"),
@@ -187,11 +208,16 @@ export function createPanel(store: Store, actions: PanelActions): Panel {
         optional("watts", "Power", 1, 50_000, "W"),
         optional("noiseDb", "Noise", 1, 120, "dB"),
         optional("weightKg", "Weight", 0.05, 2000, "kg")),
+      slider({
+        key: `${id}.loss`, label: "Rated light that reaches the wall", value: setup.lightLoss, min: 0.1, max: 1, step: 0.01, show: percent,
+        onChange: (v) => editProjector(id, (p) => { p.lightLoss = v; }),
+      }),
+      h("p", { class: "note" }, "Lamps age, lenses gather dust and colour modes dim the picture. 70% is a careful guess."),
       toggle({ key: `${id}.outdoor`, label: "Rated for outdoors", value: spec.outdoorRated, onChange: (v) => set("outdoorRated", v) }),
       h("p", { class: "note" }, "Leave a box empty when the maker does not state it. Lens shift is a fraction: 0.5 means half the picture."),
       spec.notes ? h("p", { class: "note" }, spec.notes) : null,
       ...spec.sources.map((s) => h("p", { class: "note source" }, `Source, read ${s.read}: ${s.url}`)),
-      changed && button("Go back to the maker's numbers", () => editProjector(id, ({ custom: _gone, ...p }) => p, true)));
+      reset);
   }
 
   function whenSection({ conditions: c }: Settings): HTMLElement {
@@ -214,7 +240,7 @@ export function createPanel(store: Store, actions: PanelActions): Panel {
         onChange: (v) => change((d) => { d.conditions.weather = v; }),
       }),
       toggle({ key: "lamps", label: "Building's canopy lamps", note: "Turn these off for the show.", value: c.canopyLamps, onChange: (v) => change((d) => { d.conditions.canopyLamps = v; }) }),
-      toggle({ key: "wet", label: "Wet ground", value: c.wetGround, onChange: (v) => change((d) => { d.conditions.wetGround = v; }) }),
+      toggle({ key: "wet", label: "Wet wall and ground", value: c.wetGround, onChange: (v) => change((d) => { d.conditions.wetGround = v; }) }),
       slider({
         key: "street", label: "Street light on the wall", value: c.streetLux, min: 0, max: 50, step: 0.5, show: (v) => `${v} lux`,
         onChange: (v) => change((d) => { d.conditions.streetLux = v; }),
@@ -304,7 +330,7 @@ export function createPanel(store: Store, actions: PanelActions): Panel {
       }));
   }
 
-  function details(key: string, summary: string, ...children: Parameters<typeof h>[2][]): HTMLElement {
+  function details(key: string, summary: string | HTMLElement, ...children: Parameters<typeof h>[2][]): HTMLElement {
     const box: HTMLDetailsElement = h("details", { open: openDetails.has(key), on: { toggle: () => { if (box.open) openDetails.add(key); else openDetails.delete(key); } } },
       h("summary", { key }, summary), h("div", { class: "details-body" }, ...children));
     return box;
@@ -314,10 +340,12 @@ export function createPanel(store: Store, actions: PanelActions): Panel {
     const focused = document.activeElement instanceof HTMLElement ? document.activeElement.dataset.key : undefined;
     const scroll = element.scrollTop;
     problemBoxes.clear();
+    refresh.clear();
     const s = store.current;
     body.replaceChildren(projectorSection(s), whenSection(s), showSection(s), screensSection(s), peopleSection(s));
     element.scrollTop = scroll;
     if (focused) body.querySelector<HTMLElement>(`[data-key="${CSS.escape(focused)}"]`)?.focus({ preventScroll: true });
+    for (const update of refresh.values()) update();
     showProblems();
     tracking(track);
   }
@@ -376,7 +404,7 @@ export function createPanel(store: Store, actions: PanelActions): Panel {
         return h("div", { class: i === 0 ? "verdict" : "verdict second" },
           verdicts.length > 1 ? h("p", { class: "verdict-wall" }, wall === "front" ? "Front wall" : "East wall") : null,
           h("p", { class: "verdict-word" }, v.rating[0]!.toUpperCase() + v.rating.slice(1)),
-          h("p", { class: "result-text" }, v.text),
+          h("p", { class: "result-text" }, v.text.replace(/\b\d\d:\d\d\b/g, clock)),
           h("dl", {},
             h("div", {}, h("dt", {}, "Contrast"), h("dd", {}, `${amount(v.contrast)} to 1`)),
             h("div", {}, h("dt", {}, "Other light"), h("dd", {}, `${amount(ambient)} lux`)),
@@ -386,6 +414,7 @@ export function createPanel(store: Store, actions: PanelActions): Panel {
   };
 }
 
+const isFixed = (spec: ProjectorSpec): boolean => spec.throwMax - spec.throwMin < 0.005;
 const percent = (value: number): string => `${Math.round(value * 100)}%`;
 const amount = (value: number): string => value.toLocaleString("en-US", { maximumFractionDigits: value < 10 ? 1 : 0 });
 

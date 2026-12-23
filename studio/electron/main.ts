@@ -31,7 +31,11 @@ app.commandLine.appendSwitch("disable-renderer-backgrounding");
 app.commandLine.appendSwitch("disable-backgrounding-occluded-windows");
 app.commandLine.appendSwitch("disable-background-timer-throttling");
 // Test machines have no graphics card, and Chromium turns off software WebGL unless asked.
-if (options.selfTest) app.commandLine.appendSwitch("enable-unsafe-swiftshader");
+if (options.selfTest) {
+  app.commandLine.appendSwitch("enable-unsafe-swiftshader");
+  // They have no camera either. Chromium can stand in with a moving test picture, or with a file if one is given.
+  app.commandLine.appendSwitch("use-fake-device-for-media-stream");
+}
 // Wayland does not let an app choose which display its window is on. XWayland does.
 if (
   process.platform === "linux" &&
@@ -105,8 +109,11 @@ function showProblem(): void {
 }
 
 let statusWrite: Promise<unknown> = Promise.resolve();
+let stopped = false;
 function writeStatus(running: boolean): void {
-  if (!app.isReady()) return;
+  // Windows that close during shutdown must not report the app as running again.
+  if (!app.isReady() || stopped) return;
+  stopped = !running;
   const status: AppStatus = {
     updated: new Date().toISOString(),
     running,
@@ -173,13 +180,22 @@ function lockDown(): void {
     return permission === "media" && origin.replace(/\/$/, "") === ORIGIN && details.mediaType !== "audio";
   });
   session.defaultSession.setPermissionRequestHandler((_contents, permission, done, details) => {
-    const types = "mediaTypes" in details ? (details.mediaTypes ?? []) : [];
-    const cameraOnly = types.length > 0 && types.every((type) => type === "video");
-    if (permission !== "media" || !cameraOnly || !details.isMainFrame || !details.requestingUrl.startsWith(`${ORIGIN}/`)) {
+    if (!details.isMainFrame || !details.requestingUrl.startsWith(`${ORIGIN}/`)) {
       done(false);
       return;
     }
-    if (process.platform !== "darwin") {
+    // Hiding the controls puts the page in full screen.
+    if (permission === "fullscreen") {
+      done(true);
+      return;
+    }
+    const types = "mediaTypes" in details ? (details.mediaTypes ?? []) : [];
+    if (permission !== "media" || types.length === 0 || types.some((type) => type !== "video")) {
+      done(false);
+      return;
+    }
+    // The self-test's made-up camera needs no question, and nobody is there to answer one.
+    if (process.platform !== "darwin" || options.selfTest) {
       done(true);
       return;
     }
@@ -245,6 +261,7 @@ async function start(): Promise<void> {
 
   if (options.selfTest) {
     const passed = await runSelfTest({ folder: options.selfTest, control: window, outputs, store });
+    outputs.closeAll();
     await store.stop();
     writeStatus(false);
     await statusWrite;

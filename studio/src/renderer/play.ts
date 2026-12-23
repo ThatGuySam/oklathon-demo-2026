@@ -5,7 +5,7 @@ import type { Joint, Person } from "../shared/types";
 /** Positions are in picture heights: x runs 0 to 3.5, y runs 0 at the top to 1 at the ground. */
 export interface Fish { x: number; y: number; vx: number; vy: number; size: number; look: number; phase: number }
 export interface Bubble { x: number; y: number; r: number; age: number }
-export interface Ripple { x: number; y: number; age: number; strength: number }
+export interface Ripple { x: number; y: number; age: number; strength: number; /** Height over width. Rings on the ground lie flat, and rings around a hand are round. */ flat: number }
 export interface PlayState { fish: Fish[]; bubbles: Bubble[]; ripples: Ripple[]; time: number }
 
 export const ASPECT = 3.5;
@@ -27,7 +27,7 @@ export class Play {
     for (let i = 0; i < FISH; i++) {
       this.state.fish.push({
         x: random() * ASPECT, y: 0.35 + random() * 0.45, vx: random() < 0.5 ? -0.1 : 0.1, vy: 0,
-        size: 0.032 + random() * 0.03, look: i % 4, phase: random() * 6.28,
+        size: 0.046 + random() * 0.036, look: i % 4, phase: random() * 6.28,
       });
     }
   }
@@ -51,11 +51,12 @@ export class Play {
         const before = trail.marks.get(index);
         const mark: Mark = before ? { x, y, vx: (x - before.x) / dt, vy: (y - before.y) / dt } : { x, y, vx: 0, vy: 0 };
         trail.marks.set(index, mark);
+        if (isWrist(index) && Math.hypot(mark.vx, mark.vy) > 0.75) this.splash(trail, index, mark);
         if (isAnkle(index) && before) this.maybeStep(trail, index, before, mark);
       }
       if (!known) {
         const at = middle(trail);
-        if (at) this.ripple(at.x, 0.93, 1.5);
+        if (at) this.ripple(at.x, 0.93, 1.5, 0.3);
       }
     }
     this.pushFish();
@@ -129,7 +130,7 @@ export class Play {
           trail.due -= 1;
           if (this.state.bubbles.length < 220) {
             this.state.bubbles.push({
-              x: m.x + (this.random() - 0.5) * 0.04, y: m.y + (this.random() - 0.5) * 0.04, r: 0.006 + this.random() ** 2 * 0.02, age: 0,
+              x: m.x + (this.random() - 0.5) * 0.04, y: m.y + (this.random() - 0.5) * 0.04, r: 0.01 + this.random() ** 2 * 0.032, age: 0,
             });
           }
         }
@@ -139,20 +140,28 @@ export class Play {
 
   /** A foot that was coming down and has stopped, or is moving fast along the ground. */
   private maybeStep(trail: Trail, index: number, before: Mark, now: Mark): void {
-    const landed = before.vy > 0.22 && now.vy < 0.08;
+    const landed = before.vy > 0.17 && now.vy < 0.08;
     const sliding = Math.abs(now.vx) > 0.6;
     if (!landed && !sliding) return;
     if (this.state.time - (trail.stepped.get(index) ?? -1) < 0.22) return;
     trail.stepped.set(index, this.state.time);
-    this.ripple(now.x, now.y, landed ? Math.min(1.5, 0.7 + before.vy) : 0.6);
+    this.ripple(now.x, now.y, landed ? Math.min(1.5, 0.7 + before.vy) : 0.6, 0.3);
   }
 
-  private ripple(x: number, y: number, strength: number): void {
-    if (this.state.ripples.length < 40) this.state.ripples.push({ x, y, age: 0, strength });
+  /** A fast hand sends out a round ring of light. */
+  private splash(trail: Trail, index: number, now: Mark): void {
+    if (this.state.time - (trail.stepped.get(index) ?? -1) < 0.45) return;
+    trail.stepped.set(index, this.state.time);
+    this.ripple(now.x, now.y, 0.55, 1);
+  }
+
+  private ripple(x: number, y: number, strength: number, flat: number): void {
+    if (this.state.ripples.length < 40) this.state.ripples.push({ x, y, age: 0, strength, flat });
   }
 }
 
 const sure = (joint: Joint | undefined): joint is Joint => joint !== undefined && joint.score >= SURE;
+const isWrist = (index: number): boolean => WRISTS.some((w) => w === index);
 const isAnkle = (index: number): boolean => ANKLES.some((a) => a === index);
 const clamp = (x: number, low: number, high: number): number => Math.min(high, Math.max(low, x));
 
@@ -185,10 +194,10 @@ export function drawPlay(ctx: CanvasRenderingContext2D, state: PlayState, height
       const grown = t - lag;
       if (grown <= 0) continue;
       const radius = (0.04 + grown * 0.55 * r.strength) * height;
-      ctx.strokeStyle = `rgba(120, 255, 236, ${0.9 * (1 - t) * (1 - lag)})`;
-      ctx.lineWidth = 0.02 * height * (1 - t) + 2;
+      ctx.strokeStyle = `rgba(150, 255, 240, ${(1 - t) ** 0.7 * (1 - lag)})`;
+      ctx.lineWidth = 0.034 * height * (1 - t) + 4;
       ctx.beginPath();
-      ctx.ellipse(r.x * height, r.y * height, radius, radius * 0.28, 0, 0, Math.PI * 2);
+      ctx.ellipse(r.x * height, r.y * height, radius, radius * r.flat, 0, 0, Math.PI * 2);
       ctx.stroke();
     }
   }

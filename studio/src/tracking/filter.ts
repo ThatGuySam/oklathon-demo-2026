@@ -8,8 +8,8 @@ export class OneEuro {
 
   constructor(
     private readonly minCutoff = 1.2,
-    private readonly beta = 6,
-    private readonly slopeCutoff = 1,
+    private readonly beta = 20,
+    private readonly slopeCutoff = 3,
   ) {}
 
   next(raw: number, timeMs: number): number {

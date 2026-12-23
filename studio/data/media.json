@@ -2,8 +2,8 @@
   "version": 1,
   "video": {
     "file": "starspace-show.mp4",
-    "url": null,
-    "sha256": null,
-    "bytes": null
+    "url": "https://github.com/ThatGuySam/oklathon-demo-2026/releases/download/studio-media-1/starspace-show.mp4",
+    "sha256": "06af57b915fda853692c738d636bbf175f8cc9a6f7b5cac2ac7c1ba82c9fd1dc",
+    "bytes": 48518354
   }
 }

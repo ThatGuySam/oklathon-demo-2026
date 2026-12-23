@@ -1,0 +1,4 @@
+# Runner labels newer than the installed actionlint knows.
+self-hosted-runner:
+  labels:
+    - macos-26-intel

@@ -4,6 +4,33 @@ import type { Joint } from "../shared/types";
 export type RunningMode = "VIDEO" | "IMAGE";
 export type Delegate = "GPU" | "CPU";
 
+/** MediaPipe reports usage to this address every minute and when it closes. The version in package.json has no switch for it. */
+export const REPORT_URL = "https://odml.pa.googleapis.com/";
+
+/** Answers those reports here, so nothing about a session leaves the computer, in the app or in a plain browser. */
+export function blockReports(scope: { fetch: typeof fetch }): void {
+  const send = scope.fetch;
+  const guarded = (input: Parameters<typeof fetch>[0], init?: Parameters<typeof fetch>[1]) => {
+    const url = input instanceof Request ? input.url : String(input);
+    return url.startsWith(REPORT_URL) ? Promise.resolve(new Response("")) : send.call(scope, input, init);
+  };
+  scope.fetch = Object.assign(guarded, send);
+}
+let blocked = false;
+
+/**
+ * False without a graphics card. The browser then imitates one on the processor, which is slower than the model's own CPU path.
+ * Throws without WebGL, because MediaPipe needs it to read pictures even when the model runs on the processor.
+ */
+function hasGraphics(): boolean {
+  const gl = new OffscreenCanvas(1, 1).getContext("webgl2");
+  if (!gl) throw new Error("Body tracking needs WebGL 2, and this computer does not offer it. Update the graphics driver.");
+  const info = gl.getExtension("WEBGL_debug_renderer_info");
+  const name = String(gl.getParameter(info ? info.UNMASKED_RENDERER_WEBGL : gl.RENDERER));
+  gl.getExtension("WEBGL_lose_context")?.loseContext();
+  return !/swiftshader|llvmpipe|software|basic render/i.test(name);
+}
+
 /** The pose model. Used by the worker, and by the page itself when a worker does not start. */
 export class PoseEngine {
   private lastMs = 0;
@@ -16,6 +43,8 @@ export class PoseEngine {
   ) {}
 
   static async create(baseUrl: string, inWorker: boolean): Promise<PoseEngine> {
+    if (!blocked) blockReports(globalThis);
+    blocked = true;
     const base = baseUrl.replace(/\/$/, "");
     // A module worker has no importScripts, so it needs the ES module build of the loader.
     const name = inWorker ? "vision_wasm_module_internal" : "vision_wasm_internal";
@@ -28,6 +57,7 @@ export class PoseEngine {
       minPosePresenceConfidence: 0.5,
       minTrackingConfidence: 0.5,
     });
+    if (!hasGraphics()) return new PoseEngine(await open("CPU"), "CPU", "VIDEO", 1);
     try {
       return new PoseEngine(await open("GPU"), "GPU", "VIDEO", 1);
     } catch {
@@ -70,7 +100,8 @@ export interface Detector {
   close(): void;
 }
 
-const WORKER_START_MS = 20_000;
+/** A broken worker reports an error at once. This only covers a hang, and a slow computer can need 20 seconds. */
+const WORKER_START_MS = 60_000;
 
 export async function openDetector(baseUrl: string): Promise<Detector> {
   const absolute = new URL(baseUrl, document.baseURI).href;

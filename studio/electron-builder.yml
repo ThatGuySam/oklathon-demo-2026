@@ -12,9 +12,14 @@ files:
 # Keeps the large show video outside the archive. Reads through the archive path still find it.
 asarUnpack:
   - dist/media/**
+extraResources:
+  # Made by scripts/licences.ts. electron-builder adds LICENSE.electron.txt and LICENSES.chromium.html itself.
+  - from: licences
+    to: licences
 npmRebuild: false
 artifactName: StarSpace-Studio-${version}-${os}-${arch}.${ext}
 
+# No certificate is set, so the Windows files are not signed. Windows warns about an unknown publisher at first.
 win:
   target:
     - target: nsis
@@ -32,11 +37,13 @@ portable:
 
 mac:
   category: public.app-category.graphics-design
+  # Builds for the Mac it runs on. Add --arm64 or --x64 to choose.
   target:
-    - target: zip
-      arch: [arm64, x64]
-  # Ad-hoc signature. Apple has not checked the app, so the first start needs a right-click and Open.
+    - zip
+  # Ad-hoc signature, which Apple silicon needs before it runs any code. Apple has not checked the app, so the first
+  # start is blocked until someone allows it in System Settings, Privacy & Security.
   identity: "-"
+  # With this on, macOS refuses Electron's own frameworks, because an ad-hoc signature has no team.
   hardenedRuntime: false
   gatekeeperAssess: false
   notarize: false
@@ -46,6 +53,7 @@ mac:
 linux:
   category: Graphics
   executableName: starspace-studio
+  syncDesktopName: true
   # AppImage calls this architecture x86_64. The written-out name keeps all files alike.
   artifactName: StarSpace-Studio-${version}-linux-x64.${ext}
   # Wayland does not let an app choose a display for its window.

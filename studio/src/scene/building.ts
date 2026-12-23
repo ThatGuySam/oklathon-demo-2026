@@ -160,6 +160,11 @@ export function buildSite(): Record<Kind, Batch> {
     const angle = between(-0.15, Math.PI + 0.15), far = between(60, 105);
     const x = 14 + far * Math.cos(angle), z = -12 - far * Math.sin(angle);
     const w = between(5, 13), d = between(5, 10), h = between(3, 8);
+    // Keeps clear of the lot, where a projector for the east wall stands about 50 m out.
+    if (x + w > -30 && x - w < 95 && z + d > -38) {
+      random(); random(); random();
+      continue;
+    }
     town.box([x - w, GROUND, z - d], [x + w, h, z + d]);
     if (random() < 0.7) {
       const lx = x + between(-w, w) * 0.8, ly = between(1.2, h * 0.8);

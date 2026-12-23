@@ -1,32 +1,21 @@
-// The sky and moon constants below have not been checked against a page. See docs/research/lighting/memo.md.
+// Sources for every lighting number here are in docs/research/lighting/facts.md.
 import type { Conditions, Vec3, Wall, WallLight, Weather } from "../shared/types";
 import { directionOf, moonPosition, sunPosition } from "./astronomy";
 import { defaultSite, siteDefaults, type WallSite } from "./site";
+import { daylight } from "./sky-table";
 
 type Curve<T> = [at: number, value: T][];
 
-/** Light from the sky on level ground: base + gain * sin(elevation) ** power, in lux. */
-const SKY: Record<Weather, { base: number; gain: number; power: number }> = {
-  clear: { base: 800, gain: 15_500, power: 0.5 },
-  partly: { base: 300, gain: 45_000, power: 1 },
-  overcast: { base: 300, gain: 21_000, power: 1 },
-};
-
-const SUN_ABOVE_AIR = 127_500;
-/** How fast air and cloud dim direct light. Null means none gets through. */
+/**
+ * How fast air and cloud dim the moon: lux * exp(-c / sin(elevation)). The clear and partly cloudy values are the IESNA
+ * direct-sun constants in facts.md, source B. Null means none gets through.
+ */
 const DIMMING: Record<Weather, number | null> = { clear: 0.21, partly: 0.8, overcast: null };
 
-/** Powers of ten that the sky loses as the sun drops below the horizon. */
-const TWILIGHT: Curve<number> = [
-  [-18, -6.1],
-  [-15, -5.8],
-  [-12, -5.0],
-  [-9, -3.8],
-  [-6, -2.37],
-  [-3, -1.2],
-  [0, 0],
-];
-
+/**
+ * Lux facing an average full moon, above the air. Derived: it gives 0.19 lux on level ground with the moon at 50 degrees.
+ * Kyba, Mohar and Posch 2017 give 0.05 to 0.2 lux for most full moons at their highest.
+ */
 const FULL_MOON_ABOVE_AIR = 0.32;
 
 function interpolate(curve: Curve<number>, x: number): number {
@@ -78,10 +67,9 @@ function throughAir(luxAbove: number, elevation: number, weather: Weather): numb
   return luxAbove * Math.exp(-dimming / Math.sin((elevation * Math.PI) / 180));
 }
 
-function skyLux(elevation: number, weather: Weather): number {
-  const { base, gain, power } = SKY[weather];
-  if (elevation <= 0) return base * 10 ** interpolate(TWILIGHT, elevation);
-  return base + gain * Math.sin((elevation * Math.PI) / 180) ** power;
+/** The table gives sun on level ground. A surface facing the sun gets more, by 1 / sin(elevation). */
+function sunFacing(onGround: number, elevation: number): number {
+  return onGround > 0 ? onGround / Math.sin((elevation * Math.PI) / 180) : 0;
 }
 
 export function skyLight(conditions: Conditions): {
@@ -91,6 +79,7 @@ export function skyLight(conditions: Conditions): {
 } {
   const { date, time, weather } = conditions;
   const { elevation } = sunPosition(date, time);
+  const day = daylight(elevation, weather);
   const moon = moonPosition(date, time);
   const cloudy = weather === "overcast";
   const zenith = colorAt(cloudy ? CLOUD_COLOR : ZENITH_COLOR, elevation);
@@ -99,8 +88,8 @@ export function skyLight(conditions: Conditions): {
   // Astronomers' fit for how the moon fades away from full, in magnitudes.
   const fade = 0.026 * moon.phaseAngle + 4e-9 * moon.phaseAngle ** 4;
   return {
-    sun: { lux: throughAir(SUN_ABOVE_AIR, elevation, weather), color: colorAt(SUN_COLOR, elevation) },
-    sky: { horizontalLux: skyLux(elevation, weather), color, zenith, horizon },
+    sun: { lux: sunFacing(day.sun, elevation), color: colorAt(SUN_COLOR, elevation) },
+    sky: { horizontalLux: day.total - day.sun, color, zenith, horizon },
     moon: {
       lux: throughAir(FULL_MOON_ABOVE_AIR * 10 ** (-0.4 * fade), moon.elevation, weather),
       direction: moon.direction,
@@ -129,7 +118,15 @@ function skyFactor(wall: WallSite): number {
   return (0.5 * (Math.hypot(underside, depth) - depth)) / underside;
 }
 
-/** `sky` also holds moonlight and daylight bounced off the ground, because WallLight has no field for them. */
+/** The wall's diffuse reflectance now. Rain about halves it. `wetGround` is the only sign of rain in the settings. */
+export function wallReflectance(conditions: Conditions): number {
+  return conditions.wallReflectance * (conditions.wetGround ? siteDefaults.wetWallFactor : 1);
+}
+
+/**
+ * `sky` also holds moonlight, city glow and daylight bounced off the ground, because WallLight has no field for them.
+ * City glow is left out of skyLight because the scene draws its own.
+ */
 export function wallLux(conditions: Conditions, wall: Wall): WallLight {
   const site = defaultSite.walls[wall];
   const light = skyLight(conditions);
@@ -143,7 +140,8 @@ export function wallLux(conditions: Conditions, wall: Wall): WallLight {
   const groundLux = light.sky.horizontalLux + (inFront ? light.sun.lux * Math.max(0, sunDirection[1]) : 0);
   const groundReflectance = conditions.wetGround ? siteDefaults.wetGroundReflectance : siteDefaults.groundReflectance;
 
-  const sky = light.sky.horizontalLux * skyFactor(site) + 0.5 * groundReflectance * groundLux + moon;
+  const glow = conditions.weather === "overcast" ? siteDefaults.cityGlowOvercastLux : siteDefaults.cityGlowClearLux;
+  const sky = (light.sky.horizontalLux + glow) * skyFactor(site) + 0.5 * groundReflectance * groundLux + moon;
   const street = Math.max(0, conditions.streetLux);
   const lamps = conditions.canopyLamps && site.canopy ? siteDefaults.canopyLampLux : 0;
   return { sun, sky, street, lamps, total: sun + sky + street + lamps };

@@ -7,7 +7,7 @@ export interface Projector {
 }
 
 /** Used only when the maker gives no contrast figure. An assumption, and it is reported as a problem. */
-const FALLBACK_CONTRAST = 1000;
+export const FALLBACK_CONTRAST = 1000;
 /** Metres. Hides rounding, not real gaps. */
 const TOLERANCE = 0.01;
 

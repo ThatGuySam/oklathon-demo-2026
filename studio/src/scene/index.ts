@@ -1,21 +1,21 @@
 import {
-  BackSide, BufferGeometry, CanvasTexture, Color, DepthTexture, DoubleSide, Float32BufferAttribute, FrontSide, HalfFloatType, LinearFilter,
+  BackSide, BufferGeometry, CanvasTexture, Color, DepthTexture, DoubleSide, Float32BufferAttribute, FloatType, FrontSide, HalfFloatType, LinearFilter,
   LinearMipmapLinearFilter, LineBasicMaterial, LineSegments, Matrix4, Mesh, MeshBasicMaterial, NoColorSpace, OrthographicCamera,
   PerspectiveCamera, Scene, ShaderMaterial, SphereGeometry, UnsignedIntType, Vector2, Vector3, Vector4, WebGLRenderTarget, WebGLRenderer,
 } from "three";
 import type { IUniform } from "three";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
-import { projectorLux, skyLight, sunPosition, wallLux } from "../light";
+import { projectorLux, skyLight, sunPosition, wallLux, wallReflectance } from "../light";
 import { siteDefaults } from "../light/site";
 import { resolveSpec } from "../projectors";
 import type { Settings, Vec3, Wall } from "../shared/types";
 import { Batch, KINDS, buildSite, type Kind } from "./building";
-import { GROUND, LENGTH, PICTURE_H, STEM_DEPTH, onWall, wallNormal } from "./geometry";
+import { BEAM_BOTTOM, GROUND, LENGTH, PICTURE_H, STEM_DEPTH, onWall, wallNormal } from "./geometry";
 import { beam, blendWeight, exposureFor, lampCandela, paddedSlice, whiteLux, type Beam } from "./optics";
 import { skyFragment, skyVertex, surfaceFragment, surfaceVertex } from "./shaders";
 
 export type Overlay = "none" | "lux" | "contrast";
-export type ViewName = "front" | "corner" | "east" | "audience" | "overview";
+export type ViewName = "front" | "corner" | "east" | "audience" | "far" | "overview";
 
 /** Reported to the panel. `ms` is time spent in this function, not on the graphics card. */
 export interface SceneStats { fps: number; ms: number; pixelRatio: number }
@@ -31,6 +31,10 @@ export interface StudioScene {
   render(timeMs: number): void;
   /** Numbers to print over the heat map, in CSS pixels. Empty when no overlay is on. */
   labels(): WallLabel[];
+  /** Average light on a bare wall as the graphics card draws it, in lux, to check against the light module. */
+  measure(wall: Wall): { ambient: number; white: number; black: number };
+  /** Off in projection mode, so a bumped mouse cannot turn the view. */
+  setInteractive(on: boolean): void;
   /** Jump to the final exposure instead of adapting over half a second. */
   settle(): void;
   stats: SceneStats;
@@ -45,7 +49,8 @@ const VIEWS: Record<ViewName, { eye: Vec3; look: Vec3 }> = {
   corner: { eye: [41, 1.8, 18.5], look: [27.9, 2.4, 3.4] },
   east: { eye: [LENGTH + 29, 2.1, -LENGTH / 2], look: [LENGTH, 2.05, -LENGTH / 2] },
   audience: { eye: [LENGTH / 2, 1.5, 14], look: [LENGTH / 2, 3.4, 0] },
-  overview: { eye: [58, 20, 56], look: [16, 1, 12] },
+  far: { eye: [48, 1.6, 48], look: [17, 3.4, 0] },
+  overview: { eye: [50, 38, 84], look: [36, 0, 6] },
 };
 
 const NEAR = 1, FAR = 200;
@@ -55,7 +60,12 @@ interface Active { beam: Beam; black: number; setup: Settings["projectors"][numb
 
 export function createScene(options: { canvas: HTMLCanvasElement; front: HTMLCanvasElement; east: HTMLCanvasElement }): StudioScene {
   const { canvas } = options;
-  const renderer = new WebGLRenderer({ canvas, antialias: true, powerPreference: "high-performance" });
+  let renderer: WebGLRenderer;
+  try {
+    renderer = new WebGLRenderer({ canvas, antialias: true, powerPreference: "high-performance" });
+  } catch {
+    throw new Error("This computer cannot draw 3D pictures. Update the graphics driver, or use another computer.");
+  }
   const scene = new Scene();
   const camera = new PerspectiveCamera(40, 16 / 9, 0.1, 900);
   const controls = new OrbitControls(camera, canvas);
@@ -79,7 +89,7 @@ export function createScene(options: { canvas: HTMLCanvasElement; front: HTMLCan
   const depthTarget = (size: number): WebGLRenderTarget =>
     new WebGLRenderTarget(size, size, { depthTexture: new DepthTexture(size, size, UnsignedIntType) });
   const shadows = [depthTarget(2048), depthTarget(2048), depthTarget(2048)] as const;
-  const sunShadow = depthTarget(2048);
+  const sunShadow = depthTarget(4096);
   const reflection = new WebGLRenderTarget(960, 540, {
     type: HalfFloatType, generateMipmaps: true, minFilter: LinearMipmapLinearFilter, magFilter: LinearFilter,
   });
@@ -128,28 +138,31 @@ export function createScene(options: { canvas: HTMLCanvasElement; front: HTMLCan
 
   const bodies = new Mesh(new BufferGeometry(), surface("trim"));
   bodies.frustumCulled = false;
-  const throws = new LineSegments(new BufferGeometry(), new LineBasicMaterial({ vertexColors: true, transparent: true, opacity: 0.8 }));
+  const throws = new LineSegments(new BufferGeometry(), new LineBasicMaterial({ vertexColors: true, transparent: true, opacity: 0.85 }));
   throws.frustumCulled = false;
-  scene.add(bodies, throws);
+  const lenses = new Mesh(new BufferGeometry(), new MeshBasicMaterial({ vertexColors: true }));
+  lenses.frustumCulled = false;
+  scene.add(bodies, throws, lenses);
 
   const depthOnly = new MeshBasicMaterial({ side: DoubleSide });
   const lensCamera = new PerspectiveCamera();
   lensCamera.matrixAutoUpdate = false;
   lensCamera.layers.set(1);
-  const sunCamera = new OrthographicCamera(-36, 36, 36, -36, 1, 180);
+  const sunCamera = new OrthographicCamera(-24, 24, 24, -24, 1, 180);
   sunCamera.layers.set(1);
   const mirrorCamera = new PerspectiveCamera();
 
   let active: Active[] = [];
   let ambient: Record<Wall, number> = { front: 0, east: 0 };
   let overlay: Overlay = "none";
-  let showThrows = true;
+  let showThrows = false;
   let target = { ground: 0.1, sky: 0.1 };
   let shadowKey = "";
   let sunKey = "";
   let cssSize = { width: 0, height: 0 };
   let last = 0;
   let quality = 1;
+  let slow = 0;
   const stats: SceneStats = { fps: 0, ms: 0, pixelRatio: 1 };
   const recent: number[] = [];
 
@@ -231,8 +244,8 @@ export function createScene(options: { canvas: HTMLCanvasElement; front: HTMLCan
   }
 
   function drawProjectors(): void {
-    const body = new Batch();
-    const points: number[] = [], colours: number[] = [];
+    const body = new Batch(), glass = new Batch();
+    const points: number[] = [], colours: number[] = [], lensColours: number[] = [];
     active.forEach(({ beam: b, setup }, i) => {
       const [x, y, z] = b.position;
       const turned = setup.wall === "east";
@@ -248,6 +261,10 @@ export function createScene(options: { canvas: HTMLCanvasElement; front: HTMLCan
       }
 
       const tint = new Color(PROJECTOR_COLOURS[i % PROJECTOR_COLOURS.length]);
+      // A bright lens in the panel's colour, so a small black box can be found from far away.
+      const lens = turned ? [[x - 0.14, y - 0.35, z - 0.35], [x - 0.04, y + 0.35, z + 0.35]] : [[x - 0.35, y - 0.35, z - 0.14], [x + 0.35, y + 0.35, z - 0.04]];
+      glass.box(lens[0] as Vec3, lens[1] as Vec3);
+      for (let k = 0; k < 36; k++) lensColours.push(tint.r, tint.g, tint.b);
       const line = (a: Vec3, c: Vec3) => {
         points.push(...a, ...c);
         colours.push(tint.r, tint.g, tint.b, tint.r, tint.g, tint.b);
@@ -266,6 +283,9 @@ export function createScene(options: { canvas: HTMLCanvasElement; front: HTMLCan
     });
     bodies.geometry.dispose();
     bodies.geometry = body.build();
+    lenses.geometry.dispose();
+    lenses.geometry = glass.build();
+    lenses.geometry.setAttribute("color", new Float32BufferAttribute(lensColours, 3));
     throws.geometry.dispose();
     throws.geometry = new BufferGeometry();
     throws.geometry.setAttribute("position", new Float32BufferAttribute(points, 3));
@@ -290,10 +310,11 @@ export function createScene(options: { canvas: HTMLCanvasElement; front: HTMLCan
     u.uMoonDir.value.set(...light.moon.direction);
     u.uMoonLux.value = light.moon.lux;
     u.uGlow.value = conditions.weather === "overcast" ? 0 : 2.2 * Math.max(0, 1 - Math.abs(sun.elevation + 2) / 14);
-    u.uCityGlow.value = 0.002 * conditions.streetLux * (conditions.weather === "overcast" ? 2 : 1);
+    u.uCityGlow.value = 0.0026 * conditions.streetLux * (conditions.weather === "overcast" ? 2 : 1);
     u.uStars.value = clear && sun.elevation < -9 ? 0.05 : 0;
     u.uGroundRho.value = conditions.wetGround ? siteDefaults.wetGroundReflectance : siteDefaults.groundReflectance;
-    u.uWallRho.value = conditions.wallReflectance;
+    const wallRho = wallReflectance(conditions);      // rain darkens concrete
+    u.uWallRho.value = wallRho;
     u.uStreet.value = Math.max(0, conditions.streetLux);
     u.uLamp.value = walls.front.lamps > 0 ? lampCandela(walls.front.lamps) : 0;
     u.uWet.value = conditions.wetGround ? 1 : 0;
@@ -314,13 +335,15 @@ export function createScene(options: { canvas: HTMLCanvasElement; front: HTMLCan
     readProjectors(settings);
 
     // What an eye looking at the front wall would adapt to. A picture averages about a fifth of full white.
-    const wallL = ((ambient.front + 0.2 * u.uWallWhite.value.x) * conditions.wallReflectance) / Math.PI;
+    const wallL = ((ambient.front + 0.2 * u.uWallWhite.value.x) * wallRho) / Math.PI;
     const groundLux = light.sky.horizontalLux + light.sun.lux * Math.max(0, sun.direction[1]) + conditions.streetLux;
     const skyL = light.sky.horizontalLux / Math.PI;
-    const exposure = exposureFor(view.exposure, 0.6 * wallL + 0.2 * skyL + (0.2 * groundLux * 0.1) / Math.PI);
-    // At night the eye adapts to the dark sky separately, so the skyline stays visible beside a lit wall.
-    const local = 0.06 / Math.max(skyL + u.uCityGlow.value, 1e-3);
-    target = { ground: exposure, sky: view.exposure === "eye" && local > exposure ? Math.sqrt(exposure * local) : exposure };
+    const onFront = walls.front.sun > 0 ? light.sun.lux * Math.max(0, sun.direction[2]) + walls.front.sky : 0;
+    const sunlit = (onFront * wallRho) / Math.PI;
+    const exposure = exposureFor(view.exposure, 0.6 * wallL + 0.2 * skyL + (0.2 * groundLux * 0.1) / Math.PI, sunlit);
+    // Eyes adapt partly to each area they look at. So the sky keeps its colour beside a shaded wall or a lit one.
+    const local = 0.25 / Math.max(skyL + u.uCityGlow.value, 1e-3);
+    target = { ground: exposure, sky: view.exposure === "eye" ? Math.sqrt(exposure * local) : exposure };
   }
 
   function resize(): void {
@@ -351,7 +374,7 @@ export function createScene(options: { canvas: HTMLCanvasElement; front: HTMLCan
     u.uReflectionMatrix.value.multiplyMatrices(mirrorCamera.projectionMatrix, mirrorCamera.matrixWorldInverse);
     dome.position.copy(mirrorCamera.position);
     lot.visible = false;
-    throws.visible = false;
+    throws.visible = lenses.visible = false;
     u.uLinear.value = 1;
     renderer.setRenderTarget(reflection);
     renderer.render(scene, mirrorCamera);
@@ -361,14 +384,18 @@ export function createScene(options: { canvas: HTMLCanvasElement; front: HTMLCan
   }
 
   function watchSpeed(timeMs: number): void {
+    // A gap means the window was hidden or something was loading. It says nothing about the graphics card.
+    if (recent.length > 0 && timeMs - recent[recent.length - 1]! > 250) recent.length = 0;
     recent.push(timeMs);
     while (recent.length > 0 && timeMs - recent[0]! > 2000) recent.shift();
     const span = timeMs - recent[0]!;
     if (span < 1800) return;
     stats.fps = ((recent.length - 1) * 1000) / span;
     // Give up sharpness before smoothness. Never climb back, so the picture does not pump.
-    if (stats.fps < 48 && quality > 0.5) {
+    slow = stats.fps < 48 ? slow + 1 : 0;
+    if (slow > 90 && quality > 0.5) {
       quality = Math.max(0.5, quality - 0.15);
+      slow = 0;
       recent.length = 0;
     }
   }
@@ -384,7 +411,7 @@ export function createScene(options: { canvas: HTMLCanvasElement; front: HTMLCan
     u.uSkyExposure.value *= (target.sky / u.uSkyExposure.value) ** blend;
     if (u.uWet.value > 0) drawReflection();
     dome.position.copy(camera.position);
-    throws.visible = showThrows;
+    throws.visible = lenses.visible = showThrows;
     renderer.render(scene, camera);
     stats.ms = performance.now() - started;
     watchSpeed(timeMs);
@@ -409,6 +436,33 @@ export function createScene(options: { canvas: HTMLCanvasElement; front: HTMLCan
     return out;
   }
 
+  function measure(wall: Wall): { ambient: number; white: number; black: number } {
+    const wide = 1024, high = 256;
+    const into = new WebGLRenderTarget(wide, high, { type: FloatType });
+    // Looks at the wall from inside the canopy, with the stems and the glass cut away.
+    const view = new OrthographicCamera(-LENGTH / 2, LENGTH / 2, BEAM_BOTTOM / 2, -BEAM_BOTTOM / 2, 0.02, 0.2);
+    view.position.set(...onWall(wall, LENGTH / 2, 0.1, BEAM_BOTTOM / 2));
+    view.lookAt(...onWall(wall, LENGTH / 2, 0, BEAM_BOTTOM / 2));
+    const heat = u.uHeat.value;
+    const concrete = meshes.get("concrete")!;
+    concrete.layers.enable(2);
+    view.layers.set(2);
+    u.uHeat.value = 3;
+    renderer.setRenderTarget(into);
+    renderer.setClearColor(0, 0);
+    renderer.clear();
+    renderer.render(scene, view);
+    const pixels = new Float32Array(wide * high * 4);
+    renderer.readRenderTargetPixels(into, 0, 0, wide, high, pixels);
+    renderer.setRenderTarget(null);
+    u.uHeat.value = heat;
+    concrete.layers.disable(2);
+    into.dispose();
+    const sum = [0, 0, 0, 0];
+    for (let i = 0; i < pixels.length; i += 4) if (pixels[i + 3]! > 0.5) for (const k of [0, 1, 2, 3]) sum[k]! += pixels[i + k]!;
+    return { ambient: sum[0]! / sum[3]!, white: sum[1]! / sum[3]!, black: sum[2]! / sum[3]! };
+  }
+
   function setView(name: ViewName): void {
     const { eye, look } = VIEWS[name];
     camera.position.set(...eye);
@@ -431,6 +485,8 @@ export function createScene(options: { canvas: HTMLCanvasElement; front: HTMLCan
     },
     render,
     labels,
+    measure,
+    setInteractive(on) { controls.enabled = on; },
     settle() {
       u.uExposure.value = target.ground;
       u.uSkyExposure.value = target.sky;

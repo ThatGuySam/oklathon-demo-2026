@@ -105,14 +105,23 @@ export function measureBody(joints: Joint[], aspect: number): Body | null {
 /** How far below the wall's bottom edge feet must be, as a fraction of the wall's height in the image. */
 export const GROUND_MARGIN = 0.02;
 
+/** The wall is about 8.4 m high. A person is rarely over 2.1 m, so this is the tallest anyone looks when they stand at the wall. */
+const PERSON_TO_WALL = 2.1 / 8.36;
+/** Someone who looks taller than that is nearer, so their feet must also be lower. This allows a camera only 85 cm above the ground. */
+const NEARER_IS_LOWER = 0.4;
+
 /**
  * Guard against the picture itself. A projected whale or cartoon lies wholly inside the wall picture.
  * A real person stands on the ground nearer the camera, so the camera sees their feet below the wall's bottom edge.
  * Someone close to the camera may have their feet cut off. Then their hips must already be below the edge.
+ * A tall body whose feet are only just below the edge is a cartoon or its reflection on wet ground.
  */
 export function standsOnGround(body: Body, corners: Corners): boolean {
   const lowest = body.foot ?? body.hip;
-  const margin = GROUND_MARGIN * wallImageHeight(corners);
+  const wall = wallImageHeight(corners);
+  const floor = body.foot?.y ?? body.hip.y + 0.52 * body.height;
+  const needed = NEARER_IS_LOWER * (body.height - PERSON_TO_WALL * wall);
   const upright = jointAt(body.joints, NOSE).y < lowest.y;
-  return upright && lowest.y >= bottomEdgeY(corners, lowest.x) + margin;
+  return upright && lowest.y >= bottomEdgeY(corners, lowest.x) + GROUND_MARGIN * wall
+    && floor >= bottomEdgeY(corners, lowest.x) + needed;
 }

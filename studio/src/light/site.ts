@@ -44,4 +44,7 @@ export const siteDefaults = {
   wallReflectance: data.defaults.wallReflectance.value,
   groundReflectance: data.defaults.groundReflectance.value,
   wetGroundReflectance: data.defaults.wetGroundReflectance.value,
+  wetWallFactor: data.defaults.wetWallFactor.value,
+  cityGlowClearLux: data.defaults.cityGlowClearLux.value,
+  cityGlowOvercastLux: data.defaults.cityGlowOvercastLux.value,
 };

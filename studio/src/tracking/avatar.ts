@@ -51,6 +51,7 @@ function drawStick(ctx: CanvasRenderingContext2D, f: Figure, h: number, main: st
     ...[f.leftArm, f.rightArm, f.leftLeg, f.rightLeg].map((limb) => ball(limb.end, 0.06 * h, second)),
     ball(f.head, 0.15 * h, main),
   ]);
+  paint(ctx, h, [ball(f.head, 0.15 * h, main)], false);
   face(ctx, f.head, 0.15 * h, tilt(f), timeMs);
 }
 
@@ -69,6 +70,7 @@ function drawDiver(ctx: CanvasRenderingContext2D, f: Figure, h: number, main: st
     ball(f.leftArm.end, 0.06 * h, second), ball(f.rightArm.end, 0.06 * h, second),
     ball(f.head, 0.15 * h, "#ffcf9e"),
   ]);
+  paint(ctx, h, [ball(f.head, 0.15 * h, "#ffcf9e")], false);
   ctx.save();
   ctx.translate(f.head.x, f.head.y);
   ctx.rotate(up);
@@ -89,16 +91,22 @@ function drawDiver(ctx: CanvasRenderingContext2D, f: Figure, h: number, main: st
 function drawStar(ctx: CanvasRenderingContext2D, f: Figure, h: number, main: string, second: string, timeMs: number): void {
   const middle = mix(f.neck, f.hips, 0.4);
   const crown = shift(f.head, turn({ x: 0, y: -0.1 * h }, tilt(f)));
-  const arms: Shape[] = [f.leftArm, f.rightArm, f.leftLeg, f.rightLeg].flatMap((limb) => [
-    wedge(middle, limb.middle, 0.14 * h, 0.07 * h, main),
+  // The body is wide, so arms and legs reach further out than on the other characters.
+  const reach = (limb: Limb, more: number): Limb => {
+    const out = (p: Point): Point => ({ x: middle.x + (p.x - middle.x) * more, y: p.y });
+    return { root: limb.root, middle: out(limb.middle), end: out(limb.end) };
+  };
+  const all = [reach(f.leftArm, 1.4), reach(f.rightArm, 1.4), reach(f.leftLeg, 1.25), reach(f.rightLeg, 1.25)];
+  const arms: Shape[] = all.flatMap((limb) => [
+    wedge(middle, limb.middle, 0.12 * h, 0.065 * h, main),
     wedge(limb.middle, limb.end, 0.07 * h, 0.045 * h, main),
   ]);
-  paint(ctx, h, [...arms, wedge(middle, crown, 0.15 * h, 0.045 * h, main), ball(middle, 0.19 * h, main)]);
-  for (const limb of [f.leftArm, f.rightArm, f.leftLeg, f.rightLeg]) {
+  paint(ctx, h, [...arms, wedge(middle, crown, 0.15 * h, 0.045 * h, main), ball(middle, 0.17 * h, main)]);
+  for (const limb of all) {
     for (const spot of [limb.middle, mix(limb.middle, limb.end, 0.65)]) dot(ctx, spot, 0.028 * h, second);
   }
   dot(ctx, mix(middle, crown, 0.75), 0.035 * h, second);
-  face(ctx, middle, 0.17 * h, tilt(f), timeMs);
+  face(ctx, middle, 0.16 * h, tilt(f), timeMs);
 }
 
 function drawFish(ctx: CanvasRenderingContext2D, f: Figure, h: number, main: string, second: string, timeMs: number): void {
@@ -126,10 +134,14 @@ function limbs(f: Figure, width: number, arm: string, leg: string): Shape[] {
   return [all(f.leftLeg, leg), all(f.rightLeg, leg), all(f.leftArm, arm), all(f.rightArm, arm)];
 }
 
-/** Rims first for every shape, then the colours, so the body reads as one piece. */
-function paint(ctx: CanvasRenderingContext2D, h: number, shapes: Shape[]): void {
+/**
+ * Rims first for every shape, then the colours, so the shapes read as one piece.
+ * Paint a head a second time without the white rim to keep it apart from arms of the same colour.
+ */
+function paint(ctx: CanvasRenderingContext2D, h: number, shapes: Shape[], white = true): void {
   const dark = 0.022 * h, light = 0.02 * h;
   for (const [colour, grow] of [[LIGHT, dark + light], [DARK, dark], [null, 0]] as const) {
+    if (colour === LIGHT && !white) continue;
     for (const shape of shapes) {
       if (shape.kind === "line") {
         stroke(ctx, shape.points, shape.width + 2 * grow, colour ?? shape.colour);

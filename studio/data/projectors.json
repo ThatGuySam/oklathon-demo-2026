@@ -61,7 +61,7 @@
         "read": "2026-12-22"
       }
     ],
-    "notes": "Throw is for lens ET-D75LE20 / ET-D3LES20 at WUXGA, from Panasonic's lens sheet and accessories page. The RZ31K spec file lists 1.79-2.59:1, but the lens sheet gives that range for 4K+ models, and the spec file's own distance table works out to about 1.66-2.42:1. Rated 30,000 lm in High mode, or 31,000 lm at centre; 25,000 lm in Normal mode. Maker's shift wording: '±55% ... from center of screen, powered' and '±20% ... from center of screen, powered'. The maker's diagram draws the limits as 0.55 V and 0.2 H of the full projected height and width. Contrast is dynamic (Dynamic Contrast 3). No native figure is given. Watts is the maximum; 2,310 W average in High mode. Weight is taken as the body only. No weather rating was found on the pages read, so outdoorRated is false."
+    "notes": "Throw is for lens ET-D75LE20 / ET-D3LES20 at WUXGA, from Panasonic's lens sheet and accessories page. The RZ31K spec file lists 1.79-2.59:1, but the lens sheet gives that range for 4K+ models, and the spec file's own distance table works out to about 1.66-2.42:1. Rated 30,000 lm in High mode, or 31,000 lm at centre; 25,000 lm in Normal mode. Maker's shift wording: '±55% ... from center of screen, powered' and '±20% ... from center of screen, powered'. The maker's diagram draws the limits as 0.55 V and 0.2 H of the full projected height and width. Contrast is dynamic (Dynamic Contrast 3). No native figure is given. Watts is the maximum; 2,310 W average in High mode. Weight is taken as the body only. Light falls to about one third on 100-120 V, says Panasonic's spec file. No weather rating was found on the pages read, so outdoorRated is false."
   },
   {
     "id": "panasonic-pt-rq35k",
@@ -125,7 +125,7 @@
         "read": "2026-12-22"
       }
     ],
-    "notes": "Throw is for the TLD+ 1.5-2.0:1 lens (R9862010). 1.49-2.02:1 is Barco's figure for 0.9 inch WQXGA / 4K chips in its UDM manual; the UDX-4K32 has the same chip size and resolution. 29,000 is the ANSI figure in 4K UHD mode. The sheet also gives 30,000 ANSI in WQXGA mode, 31,000 centre and 33,000 ISO, all ±10%. The chips are 2560 x 1600; 3840 x 2400 is processed output. Contrast is full field; 20,000:1 with DynaBlack. Maker's shift wording: 'Vertical between -100% to +130%, depending on lens. Horizontal up to +/-40%, depending on lens'. Barco's UDM manual says 100% shift moves the picture centre by half the screen size, and its lens primer agrees, so +130% becomes 0.65 and 40% becomes 0.20. The other vertical direction is -100%, which is 0.50. In table mount, +130% moves the picture up. Both limits cannot be reached at once. The sheet says the range depends on the lens; a separate value for this lens was not found. Watts is the maximum; 2,900 W nominal. The sheet does not say if weight includes a lens. Barco's UDX-4K32 user manual says not to expose it to rain or moisture, so outdoorRated is false."
+    "notes": "Throw is for the TLD+ 1.5-2.0:1 lens (R9862010). 1.49-2.02:1 is Barco's figure for 0.9 inch WQXGA / 4K chips in its UDM manual; the UDX-4K32 has the same chip size and resolution. 29,000 is the ANSI figure in 4K UHD mode. The sheet also gives 30,000 ANSI in WQXGA mode, 31,000 centre and 33,000 ISO, all ±10%. The chips are 2560 x 1600; 3840 x 2400 is processed output. Contrast is full field; 20,000:1 with DynaBlack. Maker's shift wording: 'Vertical between -100% to +130%, depending on lens. Horizontal up to +/-40%, depending on lens'. Barco's UDM manual says 100% shift moves the picture centre by half the screen size, and its lens primer agrees, so +130% becomes 0.65 and 40% becomes 0.20. The other vertical direction is -100%, which is 0.50. In table mount, +130% moves the picture up. Both limits cannot be reached at once. The sheet says the range depends on the lens; a separate value for this lens was not found. Watts is the maximum; 2,900 W nominal. Barco's sheet lists 120-160 V as 'reduced power' and gives no figure for the light lost. Full light needs 200-240 V. The sheet does not say if weight includes a lens. Barco's UDX-4K32 user manual says not to expose it to rain or moisture, so outdoorRated is false."
   },
   {
     "id": "barco-udm-4k22",
@@ -159,7 +159,7 @@
         "read": "2026-12-22"
       }
     ],
-    "notes": "Throw is for the TLD+ 1.5-2.0:1 lens (R9862010) on the 4K UDM, from Barco's UDM installation manual. The sheet also gives 20,000 centre and 22,000 ISO lumens, all ±10%. An older sheet hosted by a rental house gives 18,500 ANSI in 4K UHD mode. The chips are 2560 x 1600; 3840 x 2400 is processed output. Contrast is full field; 20,000:1 with DynaBlack. Maker's shift wording: 'Vertical between -100% to +130%, depending on lens. Horizontal up to +/-40%, depending on lens'. Barco's UDM manual says 100% shift moves the picture centre by half the screen size, and its lens primer agrees, so +130% becomes 0.65 and 40% becomes 0.20. The other vertical direction is -100%, which is 0.50. In table mount, +130% moves the picture up. Both limits cannot be reached at once. The sheet says the range depends on the lens; a separate value for this lens was not found. Watts is the maximum at 230 V; 1,800 W nominal. The sheet does not say if weight includes a lens. Barco's UDM manual says: 'The projector is designed for indoor use only. Never operate the unit outdoors.' Outdoor use needs a weatherproof enclosure."
+    "notes": "Throw is for the TLD+ 1.5-2.0:1 lens (R9862010) on the 4K UDM, from Barco's UDM installation manual. The sheet also gives 20,000 centre and 22,000 ISO lumens, all ±10%. An older sheet hosted by a rental house gives 18,500 ANSI in 4K UHD mode. The chips are 2560 x 1600; 3840 x 2400 is processed output. Contrast is full field; 20,000:1 with DynaBlack. Maker's shift wording: 'Vertical between -100% to +130%, depending on lens. Horizontal up to +/-40%, depending on lens'. Barco's UDM manual says 100% shift moves the picture centre by half the screen size, and its lens primer agrees, so +130% becomes 0.65 and 40% becomes 0.20. The other vertical direction is -100%, which is 0.50. In table mount, +130% moves the picture up. Both limits cannot be reached at once. The sheet says the range depends on the lens; a separate value for this lens was not found. Watts is the maximum at 230 V; 1,800 W nominal. Barco's sheet says 'max 70% brightness' on 120-160 V. The sheet does not say if weight includes a lens. Barco's UDM manual says: 'The projector is designed for indoor use only. Never operate the unit outdoors.' Outdoor use needs a weatherproof enclosure."
   },
   {
     "id": "barco-hdx-w20-flex",
@@ -197,7 +197,7 @@
         "read": "2026-12-22"
       }
     ],
-    "notes": "Throw is for the TLD+ 1.5-2.0:1 lens (R9862010). ProjectorCentral lists it at 1.39-1.87:1 on this projector, and a dealer page gives the same for WUXGA; 1.5-2.0:1 is the SXGA+ figure. Barco's sheet states centre lumens only; ProjectorCentral lists 18,500 ANSI, so use that for a fair comparison with ANSI models. Xenon lamp, 1,000 hours typical, so aging matters. Contrast is standard mode; 2,600:1 in high contrast mode. Maker's shift wording: 'Vertical: -30% to +120% / Horizontal: -40% to +40% on zoom lenses (memorized)'. Barco's lens primer says it counts shift in percent of half the image height or width, so +120% becomes 0.60 and 40% becomes 0.20. The other vertical direction is only -30%, which is 0.15. ProjectorCentral gives smaller limits: +110% / -10% vertical and 30% horizontal; Barco's current sheet is used here. The sheet does not say if weight includes a lens. Discontinued in January 2020 according to ProjectorCentral. No weather rating was found on the pages read, so outdoorRated is false."
+    "notes": "Throw is for the TLD+ 1.5-2.0:1 lens (R9862010). ProjectorCentral lists it at 1.39-1.87:1 on this projector, and a dealer page gives the same for WUXGA; 1.5-2.0:1 is the SXGA+ figure. Barco's sheet states centre lumens only; ProjectorCentral lists 18,500 ANSI, so use that for a fair comparison with ANSI models. Xenon lamp, 1,000 hours typical, so aging matters. Contrast is standard mode; 2,600:1 in high contrast mode. Maker's shift wording: 'Vertical: -30% to +120% / Horizontal: -40% to +40% on zoom lenses (memorized)'. Barco's lens primer says it counts shift in percent of half the image height or width, so +120% becomes 0.60 and 40% becomes 0.20. The other vertical direction is only -30%, which is 0.15. ProjectorCentral gives smaller limits: +110% / -10% vertical and 30% horizontal; Barco's current sheet is used here. The sheet does not say if weight includes a lens. Discontinued in January 2020 according to ProjectorCentral. Barco's sheet lists 200-240 V only, so an ordinary 120 V outlet will not run it. No weather rating was found on the pages read, so outdoorRated is false."
   },
   {
     "id": "christie-griffyn-4k32-rgb",
@@ -235,7 +235,7 @@
         "read": "2026-12-22"
       }
     ],
-    "notes": "Throw and shift are for the 1.45-2.17:1 high brightness zoom (144-130105-XX). Christie also gives 34,000 ISO lumens; 30,000 ANSI is a 9-point average. Contrast is null because Christie only gives 5000:1 with a high-contrast lens, and that lens cuts light by 30%. Maker's shift wording: 'Vertical and horizontal offset (%)', '+/- 55% V, +/- 20% H'. Christie counts offset in percent of half the image height or width (stated in its Mirage 4K manual; the lens table for this model does not repeat it), so 55% becomes 0.275 and 20% becomes 0.10. Noise is standard fan mode; 43 dBA in quiet mode. Watts is the maximum. Weight is without a lens. RGB laser. Christie lists it as end of production. No weather rating was found on the pages read, so outdoorRated is false."
+    "notes": "Throw and shift are for the 1.45-2.17:1 high brightness zoom (144-130105-XX). Christie also gives 34,000 ISO lumens; 30,000 ANSI is a 9-point average. Contrast is null because Christie only gives 5000:1 with a high-contrast lens, and that lens cuts light by 30%. Maker's shift wording: 'Vertical and horizontal offset (%)', '+/- 55% V, +/- 20% H'. Christie counts offset in percent of half the image height or width (stated in its Mirage 4K manual; the lens table for this model does not repeat it), so 55% becomes 0.275 and 20% becomes 0.10. Noise is standard fan mode; 43 dBA in quiet mode. Watts is the maximum. Weight is without a lens. RGB laser. Christie lists it as end of production. Christie's sheet lists 200-240 V only, so an ordinary 120 V outlet will not run it. No weather rating was found on the pages read, so outdoorRated is false."
   },
   {
     "id": "christie-boxer-4k30",
@@ -277,7 +277,7 @@
         "read": "2026-12-22"
       }
     ],
-    "notes": "Throw and shift are for the 1.45-2.17:1 high brightness zoom (144-130105-XX). Christie also gives 30,000 centre and 32,500 ISO lumens. Maker's shift wording: 'Vertical & horizontal offset (%)', '+/- 55% V, +/- 20% H'. Christie counts offset in percent of half the image height or width (stated in its Mirage 4K manual; the lens table for this model does not repeat it), so 55% becomes 0.275 and 20% becomes 0.10. Noise comes from a rental house (SQM), not from Christie. Watts is the maximum on the main 200-240 V input. Weight is without a lens. Six mercury lamps, 1,500 hours to 70% brightness, so aging matters. End of production October 2022, end of support October 2025. No weather rating was found on the pages read, so outdoorRated is false."
+    "notes": "Throw and shift are for the 1.45-2.17:1 high brightness zoom (144-130105-XX). Christie also gives 30,000 centre and 32,500 ISO lumens. Maker's shift wording: 'Vertical & horizontal offset (%)', '+/- 55% V, +/- 20% H'. Christie counts offset in percent of half the image height or width (stated in its Mirage 4K manual; the lens table for this model does not repeat it), so 55% becomes 0.275 and 20% becomes 0.10. Noise comes from a rental house (SQM), not from Christie. Watts is the maximum on the main 200-240 V input. Weight is without a lens. Six mercury lamps, 1,500 hours to 70% brightness, so aging matters. End of production October 2022, end of support October 2025. Christie's setup guide lists a limited power mode on 100-130 V that runs one of the six lamps, with 'less brightness'. It gives no figure. No weather rating was found on the pages read, so outdoorRated is false."
   },
   {
     "id": "epson-eb-l30000u",
@@ -309,9 +309,13 @@
       {
         "url": "https://www.epson.com.au/products/projectors-for-business-education/l-series/eb-l30000unl",
         "read": "2026-12-22"
+      },
+      {
+        "url": "https://files.support.epson.com/docid/cpd5/cpd59255.pdf",
+        "read": "2026-12-22"
       }
     ],
-    "notes": "Throw is for lens ELPLM12. Native panel is 1920 x 1200; 4K Enhancement shifts pixels. Contrast is native, from Epson UK; Epson also gives over 2,500,000:1 dynamic. Maker's shift wording: 'Vertical approx. 65%, horizontal approx. 30%', drawn as 'V × 65%' of the picture. V is the full picture height. The lens cannot reach both limits at once: at full horizontal shift there is no vertical shift. Watts is the rated maximum on 200-240 V; 1,748 W normal use. Weight is without lens and handle. No weather rating was found on the pages read, so outdoorRated is false."
+    "notes": "Throw is for lens ELPLM12. Native panel is 1920 x 1200; 4K Enhancement shifts pixels. Contrast is native, from Epson UK; Epson also gives over 2,500,000:1 dynamic. Maker's shift wording: 'Vertical approx. 65%, horizontal approx. 30%', drawn as 'V × 65%' of the picture. V is the full picture height. The lens cannot reach both limits at once: at full horizontal shift there is no vertical shift. Watts is the rated maximum on 200-240 V; 1,748 W normal use. Weight is without lens and handle. On 120 V the picture falls to 'approximately 30%' of its 220 V brightness, says Epson's US guide for this model, sold there as Pro L30000UNL. Epson calls 120 V 'for service purposes'. No weather rating was found on the pages read, so outdoorRated is false."
   },
   {
     "id": "epson-eb-pu2220b",
@@ -345,7 +349,7 @@
         "read": "2026-12-22"
       }
     ],
-    "notes": "Throw is for lens ELPLM15. Native panel is 1920 x 1200; 4K Enhancement shifts pixels. Contrast is native, from Epson Europe; Epson pages give 2,500,000:1 or 5,000,000:1 dynamic. Maker's shift wording: 'Maximum vertical direction: Approx. ±60%', 'Maximum horizontal direction: Approx. ±18%', drawn as 'V x 60%' of the picture. Read as percent of the full image. At full horizontal shift the vertical limit falls to 32%. Watts is normal mode on 220-240 V. Weight is without a lens. Needs 200 V or more for full brightness. No weather rating was found on the pages read, so outdoorRated is false."
+    "notes": "Throw is for lens ELPLM15. Native panel is 1920 x 1200; 4K Enhancement shifts pixels. Contrast is native, from Epson Europe; Epson pages give 2,500,000:1 or 5,000,000:1 dynamic. Maker's shift wording: 'Maximum vertical direction: Approx. ±60%', 'Maximum horizontal direction: Approx. ±18%', drawn as 'V x 60%' of the picture. Read as percent of the full image. At full horizontal shift the vertical limit falls to 32%. Watts is normal mode on 220-240 V. Weight is without a lens. Needs 200 V or more for full brightness. With a 100 V cord the picture is 'approximately 60%' as bright, says Epson. No weather rating was found on the pages read, so outdoorRated is false."
   },
   {
     "id": "epson-eb-pu1008b",
