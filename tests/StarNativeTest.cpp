@@ -221,6 +221,21 @@ static void WriteAndReadBack(const std::string& Path)
 	Expect(Count == Frames * 5 / 2 && Wrong == 0, "every frame arrives once, in order, through two loops", Speed);
 }
 
+// Two seconds of pictures. Where it takes longer than that, the app has to leave pictures out.
+static void RecordWindow(const std::string& Path, int Width, int Height, const char* Expected, const char* What)
+{
+	constexpr int Frames = 60;
+	const std::vector<uint8_t> Frame = Numbered(5, Width, Height);
+	StarVideoWriter Writer;
+	bool Ok = Writer.Open(Path, Width, Height, 30);
+	const Clock::time_point Start = Clock::now();
+	for (int Count = 0; Count < Frames && Ok; ++Count) { Ok = Writer.Write(Frame.data()); }
+	Ok = Ok && Writer.Close(60.0);
+	const double Took = Since(Start);
+	const std::string Text = Describe(Path);
+	Expect(Ok && Text.find(Expected) != std::string::npos, What, Text + " in " + Seconds(Took) + " " + Writer.Error());
+}
+
 // loop.m2ts holds the numbers 0 to 29 with one keyframe and B-frames. FFmpeg cannot loop such a file by itself.
 // Made with: ffmpeg -f rawvideo -pix_fmt bgra -video_size 320x180 -framerate 30 -i NUMBERED -pix_fmt yuv420p -c:v libx264 -crf 30 -g 30 loop.m2ts
 static void LoopTransportStream(const std::string& Path)
@@ -705,17 +720,18 @@ int main(int Argc, char** Argv)
 	AppIsKilled(Work);
 	{
 		StarVideoWriter Writer;
-		Writer.Open((Work / "aborted.mp4").u8string(), 1280, 720, 30);
+		const bool Opened = Writer.Open((Work / "aborted.mp4").u8string(), 1280, 720, 30);
 		std::thread Aborter([&Writer] { std::this_thread::sleep_for(std::chrono::milliseconds(200)); Writer.Abort(); });
 		const Clock::time_point Began = Clock::now();
 		const std::vector<uint8_t> Frame = Numbered(1, 1280, 720);
 		while (Writer.Write(Frame.data())) {}
 		Aborter.join();
-		Expect(!Writer.Close(5.0) && Since(Began) < 2.0, "abort from another thread ends a recording", Seconds(Since(Began)));
+		Expect(Opened && !Writer.Close(5.0) && Since(Began) < 2.0, "abort from another thread ends a recording", Seconds(Since(Began)));
 	}
 #if !defined(_WIN32)
 	RefusedEncoder(Work);
 #endif
+	RecordWindow((Work / "5k.mp4").u8string(), 5120, 2880, "4096,2304", "a 5K window is recorded");
 	{
 		StarVideoWriter Writer;
 		std::thread Aborter([&Writer] { std::this_thread::sleep_for(std::chrono::milliseconds(40)); Writer.Abort(); });
