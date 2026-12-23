@@ -334,3 +334,22 @@ Not tested: a real webcam, a projector, and an AMD or Intel card. The other test
 | The tests with made-up cameras from above, alone and inside the editor build | All 31 and all 27 checks pass again |
 | Smoke test, `-RenderOffScreen` with the 1080p60 `.mts` clip | PASS. 112 pictures, two loops, steps of 1 to 3, none repeats |
 | Native tests | 31 process, video and recording checks and 26 calibration checks pass |
+
+The iPad program links from the same source. **It is not an app yet, and nothing has run on an iPad.**
+
+- `IOS/StarVideoApple.mm` and `IOS/StarFileDialogIOS.mm` are placeholders. They say that this version cannot play, record or open files yet. The picker placeholder answers before the call returns. The real one will answer later.
+- The settings allow iPads only, held sideways, on iPadOS 26 or later. Showing the projector picture on a second screen will need iPadOS 27.
+- The draft told people on an iPad to start StarSpace with `-StarVideo=`, which nobody can do there. That advice now appears on computers only.
+
+| Check on this Mac, 2026-12-23 | Result |
+|---|---|
+| iOS Shipping build with the command in `PROJECT.md` | Links in 23 seconds, unsigned, arm64, for iOS 26. One warning about doubled Vorbis libraries, which are Epic's |
+| Search in that program | Nothing that starts other programs, no `ffprobe`, Homebrew or `DesktopPlatform`. The home folder of the builder appears 32 times, so the file must never be shared |
+| Mac Shipping build | Links without compiler warnings. No Homebrew or `DesktopPlatform` in it. It was not packaged or started |
+| Smoke test of the editor build, `-RenderOffScreen` at 1600x900, 1080p60 `.mts` clip | PASS. 114 pictures, two loops, steps of 1 to 3, none repeats. Screenshots looked at by eye |
+| The same with the 4K60 HEVC `.ts` clip | PASS. 113 pictures, two loops, steps of 1 to 3, none repeats |
+| Native tests | 31 process, video and recording checks and 26 calibration checks pass |
+
+Not tested: everything on an iPad, an iOS cook from this commit, signing, and a packaged Mac app with any of this code. By hand on a Mac, press **C** and **N**, then **V** once to choose and once to cancel, and see that the keys still work.
+
+Next for Linux: build the package again from this repository and finish its tests. Next for the iPad: a real iPad with iPadOS 27, an adapter and a projector, to see whether Unreal can show the picture on a second screen. If it cannot, the iPad work stops there.

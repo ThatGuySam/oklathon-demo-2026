@@ -23,7 +23,7 @@ Launch into the venue view, move the viewpoint, change the media, load a transpa
 
 ## Architecture contract
 
-The StarSpace editor target runs as a game using the engine Entry map. Runtime geometry avoids an asset import step. The FFmpeg programs inside the app, or in `Binaries/ThirdParty/FFmpeg` when run from source, read and write all video. StarSpace never looks for another copy. The two materials are saved assets, because a packaged app cannot compile a material graph. `scripts/unreal/make-materials.sh` rebuilds them. A shared render target feeds a procedural mesh or a flat output. Generated state and MP4 recordings live in Saved. Back up important exports separately before clearing local data. No remote service runs.
+The StarSpace editor target runs as a game using the engine Entry map. Runtime geometry avoids an asset import step. The FFmpeg programs inside the app, or in `Binaries/ThirdParty/FFmpeg` when run from source, read and write all video. StarSpace never looks for another copy. The iPad code has no FFmpeg. Its video and file picker parts are placeholders that only report an error. The two materials are saved assets, because a packaged app cannot compile a material graph. `scripts/unreal/make-materials.sh` rebuilds them. A shared render target feeds a procedural mesh or a flat output. Generated state and MP4 recordings live in Saved. Back up important exports separately before clearing local data. No remote service runs.
 
 ## Source-of-truth map
 
@@ -51,6 +51,7 @@ Read README.md for onboarding, AGENTS.md for contribution rules and docs/researc
 | `scripts/unreal/make-materials.sh` | Rebuild `Content/Materials` locally | Two saved materials |
 | `scripts/package-mac.sh` | Build the standalone Mac app locally with FFmpeg inside, test it and zip it. Downloads our FFmpeg and opens the app for about a minute | Zip and `SHA256SUMS` in `Saved/Release/<version>`. It writes neither if a check fails |
 | `UE_ROOT=PATH scripts/package-linux.sh` | On an x86_64 Linux PC with an NVIDIA card, cmake and a C++ compiler: build the standalone Linux app locally with FFmpeg inside, test it and compress it. Downloads our FFmpeg. Opens no window | Archive and `SHA256SUMS` in `Saved/Release/<version>`. It writes neither if a check fails |
+| `UE_BUILD_FROM_XCODE=1 "/Users/Shared/Epic Games/UE_5.9/Engine/Build/BatchFiles/Mac/Build.sh" StarSpace IOS Shipping -Project="$PWD/StarSpace.uproject" -WaitMutex` | Link the iPad program locally. Without the first word, Unreal signs it with an Apple Development identity | `Binaries/IOS/StarSpace-IOS-Shipping`, unsigned. Never share it: it holds paths of the computer that built it |
 | `open -n -W -a PATH/StarSpace.app --args -StarSmoke` | Run the viewport test on a packaged app | `PASS` in the newest `result.txt` under `~/Library/Application Support/Epic/StarSpace/Saved/StarSmoke` |
 | `gh release create vVERSION FILES` | **Publish** files for anyone to download | The release page lists them with matching checksums |
 

@@ -33,7 +33,7 @@ The downloaded app keeps recordings in `~/Library/Application Support/Epic/StarS
 | macOS, Intel | Not built. The FFmpeg inside the app is for Apple silicon only |
 | Windows | Not built. The code that runs FFmpeg and uses a camera is written. Still needs a Windows PC with Unreal Engine, and a file dialog |
 | Linux, x86_64 | Not published yet. Built and passed its smoke test on one PC with Arch Linux and an NVIDIA GTX 1070. Its other tests still wait. With an AMD or Intel card it will record MPEG-4, not H.264 |
-| iOS | Not built. Needs Epic's iOS component, a new video player because iOS cannot run FFmpeg, and touch controls |
+| iPad | Not ready. The code links, unsigned, but cannot play, record or open files yet, and it has never run on an iPad. It needs its own video player, because iOS cannot run FFmpeg, touch controls and tests on a real iPad |
 
 StarSpace uses Unreal® Engine. Unreal® is a trademark or registered trademark of Epic Games, Inc. in the United States of America and elsewhere.
 

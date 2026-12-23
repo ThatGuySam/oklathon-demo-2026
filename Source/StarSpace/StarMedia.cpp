@@ -794,7 +794,8 @@ void FStarMedia::PickFile(const FString& Title, const TArray<FString>& Extension
 				Self->bPickerOpen = false;
 				if (!Error.IsEmpty())
 				{
-					Self->SetError(FString::Printf(TEXT("%s Start StarSpace with %s"), *Error, StartOption));
+					// Only a computer can start the app with an option.
+					Self->SetError(PLATFORM_DESKTOP ? FString::Printf(TEXT("%s Start StarSpace with %s"), *Error, StartOption) : Error);
 				}
 				else if (!Path.IsEmpty())
 				{

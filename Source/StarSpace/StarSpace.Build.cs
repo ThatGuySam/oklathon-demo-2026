@@ -42,6 +42,16 @@ public class StarSpace : ModuleRules
 				"UniformTypeIdentifiers"
 			});
 		}
+		else if (Target.Platform == UnrealTargetPlatform.IOS)
+		{
+			PublicFrameworks.AddRange(new string[]
+			{
+				"AVFoundation",
+				"CoreVideo",
+				"CoreMedia",
+				"Foundation"
+			});
+		}
 		else if (Target.IsInPlatformGroup(UnrealPlatformGroup.Linux))
 		{
 			// The file picker. The engine already links this library, but keeps its headers to itself.
