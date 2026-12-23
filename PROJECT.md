@@ -7,7 +7,7 @@
 
 ## Status
 
-Native Unreal Engine 5.9 development on macOS. The venue model is an approximation based on supplied photos. Treat all optical results as unverified until measured on site.
+Native Unreal Engine 5.9 app for macOS. A Linux app built from an earlier state of this source passed its smoke test on one PC. It is not published. The venue model is an approximation based on supplied photos. Treat all optical results as unverified until measured on site.
 
 ## User and problem
 
@@ -50,6 +50,7 @@ Read README.md for onboarding, AGENTS.md for contribution rules and docs/researc
 | `./Launch.command` | Build and run the studio locally | The venue appears |
 | `scripts/unreal/make-materials.sh` | Rebuild `Content/Materials` locally | Two saved materials |
 | `scripts/package-mac.sh` | Build the standalone Mac app locally with FFmpeg inside, test it and zip it. Downloads our FFmpeg and opens the app for about a minute | Zip and `SHA256SUMS` in `Saved/Release/<version>`. It writes neither if a check fails |
+| `UE_ROOT=PATH scripts/package-linux.sh` | On an x86_64 Linux PC with an NVIDIA card, cmake and a C++ compiler: build the standalone Linux app locally with FFmpeg inside, test it and compress it. Downloads our FFmpeg. Opens no window | Archive and `SHA256SUMS` in `Saved/Release/<version>`. It writes neither if a check fails |
 | `open -n -W -a PATH/StarSpace.app --args -StarSmoke` | Run the viewport test on a packaged app | `PASS` in the newest `result.txt` under `~/Library/Application Support/Epic/StarSpace/Saved/StarSmoke` |
 | `gh release create vVERSION FILES` | **Publish** files for anyone to download | The release page lists them with matching checksums |
 
@@ -61,7 +62,7 @@ Run `./Launch.command` from this checkout. StarSpace opens no port. The engine's
 
 The GitHub repository has been public since 2026-12-21, so commits and release files are visible to everyone. Main runs Guardrails on push. It also runs Native, on Windows and Linux, when the FFmpeg, camera or calibration code or its tests change. Never put Unreal files on those machines, because this repository is public. There is no deployment target. Commit, push and release only with explicit authority.
 
-To release, set `ProjectVersion` in `Config/DefaultGame.ini` and the year in `Packaging/LICENSE.txt`, then run `scripts/package-mac.sh`. It stops if a check or the smoke test fails. Keep the screen unlocked, because the app waits forever for its window on a locked Mac. With `-RenderOffScreen -ResX=1600 -ResY=900` the smoke test needs no screen, but it does not test the window. Unzip the result in a new folder and run the smoke test there with `-sm5`, the path M1 Macs use. Then push and create the release from that commit. The release page needs the FFmpeg credit with its source link, and both Unreal notices from `LICENSE.txt`. The app has an ad-hoc signature and is not notarized. Do not add the engine's `DesktopPlatform` module or anything else from its Developer or Editor folders to the runtime module, because Epic's license keeps those out of public downloads.
+To release, set `ProjectVersion` in `Config/DefaultGame.ini` and the year in `Packaging/LICENSE.txt`, then run `scripts/package-mac.sh`. It stops if a check or the smoke test fails. Keep the screen unlocked, because the app waits forever for its window on a locked Mac. With `-RenderOffScreen -ResX=1600 -ResY=900` the smoke test needs no screen, but it does not test the window. Unzip the result in a new folder and run the smoke test there with `-sm5`, the path M1 Macs use. For Linux, run `scripts/package-linux.sh` from the same commit on a Linux PC. Each script writes `SHA256SUMS` for its own file, so a release with both needs one that lists both. Then push and create the release from that commit. The release page needs the FFmpeg credit with its source link, and both Unreal notices from `LICENSE.txt`. The app has an ad-hoc signature and is not notarized. Do not add the engine's `DesktopPlatform` module or anything else from its Developer or Editor folders to the runtime module, because Epic's license keeps those out of public downloads.
 
 ## Sensitive-data boundary
 

@@ -42,5 +42,10 @@ public class StarSpace : ModuleRules
 				"UniformTypeIdentifiers"
 			});
 		}
+		else if (Target.IsInPlatformGroup(UnrealPlatformGroup.Linux))
+		{
+			// The file picker. The engine already links this library, but keeps its headers to itself.
+			AddEngineThirdPartyPrivateStaticDependencies(Target, "SDL3");
+		}
 	}
 }

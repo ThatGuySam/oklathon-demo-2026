@@ -5,7 +5,7 @@
 - `Why it matters:` The operator needs a clean projector output and a manual fallback at the venue.
 - `Go deeper:` [Project contract](PROJECT.md).
 
-StarSpace is an Unreal Engine 5.9 app. It runs on **macOS only** today. The building is estimated from photos, and nothing has been measured with a projector or at the venue yet.
+StarSpace is an Unreal Engine 5.9 app. The download is for **Macs only**. A first Linux version passed its smoke test on one PC, but is not published yet. The building is estimated from photos, and nothing has been measured with a projector or at the venue yet.
 
 ## StarSpace Studio, for Windows, Mac and Linux
 
@@ -13,7 +13,7 @@ StarSpace is an Unreal Engine 5.9 app. It runs on **macOS only** today. The buil
 
 ![StarSpace Studio showing the building at 8:45 pm](docs/studio/images/studio-evening.jpg)
 
-The Unreal app described below is separate and runs on Macs only.
+The Unreal app described below is separate, and its download is for Macs only.
 
 ## Download the Unreal app
 
@@ -32,7 +32,7 @@ The downloaded app keeps recordings in `~/Library/Application Support/Epic/StarS
 | macOS, Apple silicon | Available |
 | macOS, Intel | Not built. The FFmpeg inside the app is for Apple silicon only |
 | Windows | Not built. The code that runs FFmpeg and uses a camera is written. Still needs a Windows PC with Unreal Engine, and a file dialog |
-| Linux | Not published. The code that runs FFmpeg and uses a camera is written. Still needs a file dialog and a package |
+| Linux, x86_64 | Not published yet. Built and passed its smoke test on one PC with Arch Linux and an NVIDIA GTX 1070. Its other tests still wait. With an AMD or Intel card it will record MPEG-4, not H.264 |
 | iOS | Not built. Needs Epic's iOS component, a new video player because iOS cannot run FFmpeg, and touch controls |
 
 StarSpace uses Unreal® Engine. Unreal® is a trademark or registered trademark of Epic Games, Inc. in the United States of America and elsewhere.
@@ -54,6 +54,8 @@ This software uses libraries from the [FFmpeg](https://ffmpeg.org) project under
 ```
 
 The first launch loads the new engine and compiles shaders, so it takes several minutes. Quit with **Command-Q**. Set `UE_ROOT` if the engine is not in `/Users/Shared/Epic Games/UE_5.9`. If something goes wrong, check `Saved/Logs/StarSpace.log`.
+
+`Launch.command` works on a Mac only. On Linux, build the whole app with `scripts/package-linux.sh`. [PROJECT.md](PROJECT.md) says what it needs.
 
 ## Controls
 
@@ -118,7 +120,7 @@ Press **R** in the preview or projector view. The controls disappear, and captur
 
 Checked 2026-12-21 against Epic's Unreal Engine 5.9 pages. "Not stated" means those pages give no figure.
 
-| | macOS (supported now) | Windows (needs porting) | Linux (needs porting) |
+| | macOS (supported now) | Windows (needs porting) | Linux (not published yet) |
 |---|---|---|---|
 | **OS** | [Sonoma 14.5 minimum, latest Sequoia recommended](https://dev.epicgames.com/documentation/en-us/unreal-engine/macos-development-requirements-for-unreal-engine) | [Windows 10 22H2 minimum, Windows 11 recommended](https://dev.epicgames.com/documentation/en-us/unreal-engine/hardware-and-software-specifications-for-unreal-engine) | [Ubuntu 22.04 or Rocky 8 to develop](https://dev.epicgames.com/documentation/en-us/unreal-engine/linux-development-requirements-for-unreal-engine) |
 | **CPU** | M1 or M2 minimum depending on rendering features, M3 recommended | Quad-core Intel or AMD, 2.5 GHz or faster | Quad-core Intel or AMD, 2.5 GHz or faster |
@@ -137,13 +139,13 @@ The target is **1920x1080 at 60 fps** on the projector. Recording is optional an
 
 These are project estimates. There are no benchmarks yet.
 
-| | macOS | Windows after a port | Linux after a port |
+| | macOS | Windows after a port | Linux |
 |---|---|---|---|
 | **Playback floor** | M1 Pro, 16 GB | 6-core CPU, 16 GB, 6 GB GPU | 6-core CPU, 16 GB, 6 GB GPU |
 | **Playback and recording** | M2 Pro, M3 Pro or better, 32 GB | 8-core CPU, 32 GB, RTX 3060 12 GB, RTX 4060 or RX 7600 | 8-core CPU, 32 GB, RTX 3060 12 GB or RTX 4060 |
 | **Free SSD space** | 150 GB | 150 GB | 150 GB |
 
-The Windows and Linux floors are below Epic's editor recommendations. Porting still needs a file dialog and a launcher on both systems.
+The Windows and Linux floors are below Epic's editor recommendations. Windows still needs a file dialog and a package script.
 
 To test a machine, run at 1920x1080 on a 60 Hz display for 10 minutes per stage: building only, with 1080p video, with recording, then with the camera. Discard the first run. Look for a 95th percentile frame time of 16.7 ms or less, a recorded frame count within 1% of duration x 30, and no steady memory growth.
 

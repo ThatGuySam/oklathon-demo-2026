@@ -300,3 +300,26 @@ The picker now hands over its answer in a callback. On the Mac it still answers 
 | Native tests | 31 process, video and recording checks and 26 calibration checks pass |
 
 Not tested: the real Mac panel with a mouse and keys after this change.
+
+### Linux app
+
+- The file picker is the desktop's own, through the SDL library that Unreal already uses. A desktop without one gives a message that names `-StarVideo=` and `-StarLogo=`.
+- The app uses the older SM5 shaders only. The PC that tests it cannot run SM6.
+- `scripts/package-linux.sh` builds, checks, tests and compresses the app. It now refuses to run on anything but x86_64 Linux. Started on this Mac by mistake with `UE_ROOT` set, the draft would have deleted the checksum file of the finished Mac release.
+
+**These are results of the work on the Linux PC, taken from its notes. They were not repeated here.** The PC runs Arch Linux with an NVIDIA GTX 1070. The app was built from `f05b7bb` and the drafts.
+
+| Check | Result |
+|---|---|
+| Package script, with every check in it | Passes, in 16 minutes with most files already cached |
+| Smoke test of that package, without a window | PASS |
+
+That app lacks the later fixes for recording and looping, the changed camera check and the new line of the package script. **Build and test it again from this repository before a release.**
+
+| Check on this Mac, 2026-12-23 | Result |
+|---|---|
+| Editor build and smoke test with the new settings, 1080p60 `.mts` clip | PASS. 114 pictures, two loops, steps of 1 to 3, none repeats |
+| `shellcheck scripts/package-linux.sh` | No findings. The script itself was not run here |
+| Native tests | 31 process, video and recording checks and 26 calibration checks pass |
+
+Not tested: a real webcam, a projector, and an AMD or Intel card. The other tests of the app on the Linux PC still wait.
