@@ -24,12 +24,16 @@ class FakeVideo {
 
 let plugged: string[] = [];
 let busy = false;
+let denied = false;
+/** What the pose model throws while the graphics driver is down. */
+let broken: Error | null = null;
 let opened: string[] = [];
 let streams: FakeStream[] = [];
 const devices = Object.assign(new EventTarget(), {
   enumerateDevices: () => Promise.resolve(plugged.map((label) => ({ kind: "videoinput", label, deviceId: label }))),
   getUserMedia: ({ video }: { video: { deviceId?: { exact: string } } }) => {
     const label = video.deviceId?.exact ?? plugged[0];
+    if (denied) return Promise.reject(new DOMException("denied", "NotAllowedError"));
     if (busy) return Promise.reject(new DOMException("busy", "NotReadableError"));
     if (!label || !plugged.includes(label)) return Promise.reject(new DOMException("none", "NotFoundError"));
     opened.push(label);
@@ -66,11 +70,15 @@ let said: TrackerStatus[] = [];
 const wait = (ms: number) => new Promise((done) => setTimeout(done, ms));
 const make = (changes: Partial<TrackingSetup> = {}) => (tracker = createTracker({
   setup: { ...setup, ...changes }, modelBaseUrl: "", onPeople: () => undefined, onStatus: (status) => { said.push(status); },
-  openDetector: () => Promise.resolve({ description: "Test", detect: () => Promise.resolve({ poses: [], inferenceMs: 1 }), close: () => undefined }),
+  openDetector: () => Promise.resolve({
+    description: "Test",
+    detect: () => (broken ? Promise.reject(broken) : Promise.resolve({ poses: [], inferenceMs: 1 })),
+    close: () => { if (broken) throw new Error("The model is already gone."); },
+  }),
 }));
 beforeEach(() => {
   tracker?.stop();
-  plugged = ["Webcam"]; busy = false; opened = []; streams = []; said = [];
+  plugged = ["Webcam"]; busy = false; denied = false; broken = null; opened = []; streams = []; said = [];
 });
 
 test("choosing a working camera after an error starts it", async () => {
@@ -114,4 +122,30 @@ test("a camera held by another app is tried again after a few seconds, and stopp
   devices.dispatchEvent(new Event("devicechange"));
   await wait(30);
   expect(said.at(-1)?.state).toBe("off");
+}, 10_000);
+
+test("tracking starts again by itself after the graphics driver resets", async () => {
+  const mine = make();
+  await mine.start();
+  await wait(30);
+  expect(said.at(-1)?.state).toBe("searching");
+  broken = new DOMException("The ImageBitmap could not be allocated.", "InvalidStateError");
+  await wait(30);
+  expect(said.at(-1)).toMatchObject({ state: "error", message: "The ImageBitmap could not be allocated." });
+  broken = null;
+  await wait(5200);
+  expect(said.at(-1)?.state).toBe("searching");
+}, 10_000);
+
+test("a refused camera is not asked for again", async () => {
+  denied = true;
+  const mine = make();
+  await mine.start();
+  expect(said.at(-1)).toMatchObject({ state: "error", message: "Camera access was refused. Allow it in the system settings." });
+  const before = said.length;
+  denied = false;
+  devices.dispatchEvent(new Event("devicechange"));
+  await wait(5200);
+  expect(said.length).toBe(before);
+  expect(opened).toEqual([]);
 }, 10_000);

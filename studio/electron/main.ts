@@ -189,8 +189,11 @@ function connectBridge(): void {
   });
 }
 
-function lockDown(): void {
+async function lockDown(): Promise<void> {
   app.on("web-contents-created", (_event, contents) => {
+    // WebRTC goes around the request filter below. This stops its UDP, and the proxy below stops its TCP. The Chromium
+    // switch for the same policy does nothing in Electron. Cameras do not need any of it.
+    contents.setWebRTCIPHandlingPolicy("disable_non_proxied_udp");
     contents.setWindowOpenHandler(() => ({ action: "deny" }));
     contents.on("will-navigate", (event) => event.preventDefault());
     contents.on("will-frame-navigate", (event) => event.preventDefault());
@@ -226,6 +229,8 @@ function lockDown(): void {
     { urls: ["http://*/*", "https://*/*", "ws://*/*", "wss://*/*"] },
     (_details, done) => done({ cancel: true }),
   );
+  // Nothing listens at this address, and there is no way around it, so whatever the filter does not see fails too.
+  await session.defaultSession.setProxy({ proxyRules: "socks5://127.0.0.1:9", proxyBypassRules: "<-loopback>" });
 }
 
 function openControl(): BrowserWindow {
@@ -278,7 +283,7 @@ async function start(): Promise<void> {
     join(app.getAppPath(), "dist"),
     (path) => chosenVideos.has(path) || store.current?.show.source === path,
   );
-  lockDown();
+  await lockDown();
   connectBridge();
 
   const displaysChanged = () => {

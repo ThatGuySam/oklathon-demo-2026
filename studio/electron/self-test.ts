@@ -1,5 +1,7 @@
 import { app, type BrowserWindow, type NativeImage, screen } from "electron";
+import { createSocket } from "node:dgram";
 import { mkdir, readFile, rm, stat, writeFile } from "node:fs/promises";
+import { type AddressInfo, createServer } from "node:net";
 import { join } from "node:path";
 import type { Settings } from "../src/shared/types";
 import { listDisplays, type Outputs } from "./outputs";
@@ -13,6 +15,10 @@ const WHOLE_TEST_MS = 840_000;
 const TRACKING_MS = 360_000;
 /** The app looks for a camera again every five seconds, and a slow computer can need more than one try. */
 const CAMERA_RETRY_MS = 60_000;
+/** How long tracking may take to notice that the graphics process is gone. A slow computer looks at one picture for ten seconds. */
+const NOTICE_MS = 30_000;
+/** Long enough for WebRTC to try its servers several times. */
+const NETWORK_MS = 3000;
 /** The page gets its own time to recover, then the app loads it again. */
 const RECOVER_MS = 90_000;
 /** Enough for Chromium to give up on the graphics driver, if the app let it. */
@@ -65,6 +71,10 @@ interface Result {
   videoPlays: boolean;
   /** What the body tracker reported once the pose model had looked at camera pictures. */
   tracking: string | null;
+  /** The same, after the graphics process was killed while tracking was on. */
+  trackingAfterGraphicsLoss: string | null;
+  /** Every process that stopped, when, why and with which code. That includes the ones this test stops on purpose. */
+  stopped: string[];
   /** Notices found in the package. Null when the app runs from source. */
   licences: string[] | null;
   problems: string[];
@@ -131,7 +141,7 @@ async function capture(window: BrowserWindow, name: string, folder: string): Pro
 /** What the test is doing, so that a crash report says when it happened. */
 let step = "starting";
 /** Set while the test breaks something on purpose, and when there are no graphics to complain about. */
-const expected = { crash: false, graphics: false };
+const expected = { controlCrash: false, graphics: false };
 const ABOUT_GRAPHICS = /webgl|graphics|3D pictures/i;
 
 function collectProblems(window: BrowserWindow, name: string, problems: string[]): void {
@@ -143,11 +153,31 @@ function collectProblems(window: BrowserWindow, name: string, problems: string[]
   window.webContents.on("did-fail-load", (_event, code, text, address) => {
     problems.push(`${name}: could not load ${address}: ${text} (${code})`);
   });
-  window.webContents.on("render-process-gone", (_event, details) => {
-    if (!expected.crash) problems.push(`${name}: the page crashed while ${step}: ${details.reason} (${details.exitCode})`);
-  });
   window.webContents.on("preload-error", (_event, _path, error) => {
     problems.push(`${name}: preload failed: ${error.message}`);
+  });
+}
+
+/** Windows codes are only known by their hexadecimal form, for example 0xC0000005. */
+const readCode = (code: number) => (process.platform === "win32" ? `0x${(code >>> 0).toString(16).toUpperCase().padStart(8, "0")}` : String(code));
+
+/** Watches every page and helper process, also in windows that open later. Each one is logged at once, in case the test never ends. */
+function watchProcesses(control: BrowserWindow, outputs: Outputs, result: Result): void {
+  const started = performance.now();
+  const note = (what: string) => {
+    const line = `${what}, while ${step}, ${((performance.now() - started) / 1000).toFixed(1)} s into the test`;
+    result.stopped.push(line);
+    console.error(`Stopped: ${line}`);
+  };
+  app.on("render-process-gone", (_event, contents, { reason, exitCode }) => {
+    const output = outputs.describe().find(({ projectorId }) => outputs.windowFor(projectorId)?.webContents === contents);
+    const name = contents === control.webContents ? "control" : output ? `output ${output.projectorId}` : "a closed window";
+    const how = `${reason} (${readCode(exitCode)})`;
+    note(`${name}: ${how}`);
+    if (!(name === "control" && expected.controlCrash)) result.problems.push(`${name}: the page crashed while ${step}: ${how}`);
+  });
+  app.on("child-process-gone", (_event, { type, name, reason, exitCode }) => {
+    if (reason !== "clean-exit") note(`${name ?? type} process: ${reason} (${readCode(exitCode)})`);
   });
 }
 
@@ -184,23 +214,77 @@ async function testVideo(window: BrowserWindow): Promise<string> {
   })`)) as string;
 }
 
+/** What the panel says about body tracking. */
+async function readTracking(control: BrowserWindow): Promise<{ text: string; bad: boolean; runs: boolean }> {
+  const seen = (await control.webContents.executeJavaScript(`(() => {
+    const line = document.querySelector('#side p.note[role="status"]');
+    return { text: line?.textContent ?? "", bad: line?.classList.contains("bad") ?? false };
+  })()`)) as { text: string; bad: boolean };
+  return { ...seen, runs: seen.text.includes("pictures a second") };
+}
+
 /** Waits until the panel says how many pictures a second the pose model handles. An error must clear by itself. */
 async function testTracking(control: BrowserWindow): Promise<{ ok: boolean; text: string }> {
   const started = performance.now();
   let text = "";
+  /** Kept while the app loads the model again, because it says why that was needed. */
+  let lastError = "";
   let failing: number | null = null;
   while (performance.now() - started < TRACKING_MS) {
-    const seen = (await control.webContents.executeJavaScript(`(() => {
-      const line = document.querySelector('#side p.note[role="status"]');
-      return { text: line?.textContent ?? "", bad: line?.classList.contains("bad") ?? false };
-    })()`)) as { text: string; bad: boolean };
+    const seen = await readTracking(control);
     text = seen.text;
+    if (seen.runs) return { ok: true, text };
     if (!seen.bad) failing = null;
-    else if (performance.now() - (failing ??= performance.now()) > CAMERA_RETRY_MS) return { ok: false, text };
-    if (text.includes("pictures a second")) return { ok: true, text };
+    else {
+      lastError = text;
+      if (performance.now() - (failing ??= performance.now()) > CAMERA_RETRY_MS) return { ok: false, text };
+    }
     await wait(250);
   }
-  return { ok: false, text: text || "no report" };
+  return { ok: false, text: lastError || text || "no report" };
+}
+
+/** Kills the graphics process while tracking is on. Tracking must start again without anyone touching it. */
+async function testTrackingAfterGraphicsLoss(control: BrowserWindow, result: Result): Promise<void> {
+  const running = graphicsProcess();
+  if (running === null) return;
+  expected.graphics = true;
+  process.kill(running, "SIGKILL");
+  const started = performance.now();
+  // The panel keeps its last words until the next picture fails. If none fails, tracking came through unharmed.
+  while (performance.now() - started < NOTICE_MS && (await readTracking(control)).runs) await wait(100);
+  const { ok, text } = await testTracking(control);
+  result.trackingAfterGraphicsLoss = text;
+  if (!ok) result.problems.push(`Body tracking did not start again after the graphics process stopped: ${text}`);
+}
+
+/** WebRTC does not pass the app's request filter, so this counts what it gets through to two servers on this computer. */
+async function testNetwork(window: BrowserWindow, name: string, problems: string[]): Promise<void> {
+  let reached = 0;
+  const udp = createSocket("udp4").on("message", () => reached++);
+  const tcp = createServer((socket) => {
+    reached++;
+    socket.on("error", () => undefined).destroy();
+  });
+  try {
+    await new Promise<void>((done, failed) => udp.once("error", failed).bind(0, "127.0.0.1", done));
+    await new Promise<void>((done, failed) => tcp.once("error", failed).listen(0, "127.0.0.1", done));
+    const turn = `turn:127.0.0.1:${(tcp.address() as AddressInfo).port}?transport=tcp`;
+    await window.webContents.executeJavaScript(`(async () => {
+      const peer = new RTCPeerConnection({ iceServers: [
+        { urls: "stun:127.0.0.1:${udp.address().port}" },
+        { urls: "${turn}", username: "test", credential: "test" },
+      ] });
+      peer.createDataChannel("test");
+      await peer.setLocalDescription(await peer.createOffer());
+      await new Promise((done) => setTimeout(done, ${NETWORK_MS}));
+      peer.close();
+    })()`);
+  } finally {
+    udp.close();
+    tcp.close();
+  }
+  if (reached > 0) problems.push(`${name}: WebRTC reached the network ${reached} times`);
 }
 
 /** The name of what draws WebGL 2 here, or null when nothing does. A graphics process can need a few tries to start. */
@@ -276,7 +360,7 @@ async function testGraphicsLoss(outputs: Outputs, folder: string, result: Result
 /** Crashes the control page. The outputs must stay open, and the page must come back and reach them again. */
 async function testControlCrash(control: BrowserWindow, outputs: Outputs, result: Result): Promise<void> {
   const open = outputs.windows();
-  expected.crash = true;
+  expected.controlCrash = true;
   const started = performance.now();
   const crashed = new Promise((resolve) => control.webContents.once("render-process-gone", resolve));
   const back = new Promise<boolean>((resolve) => control.webContents.once("did-finish-load", () => resolve(true)));
@@ -289,7 +373,7 @@ async function testControlCrash(control: BrowserWindow, outputs: Outputs, result
     result.problems.push("control: after a crash, its messages did not reach the output");
   } else result.controlRecoveryMs = Math.round(performance.now() - started);
   if (outputs.windows().length !== open.length) result.problems.push("An output closed when the control page crashed");
-  expected.crash = false;
+  expected.controlCrash = false;
 }
 
 async function findNotices(): Promise<string[]> {
@@ -388,6 +472,10 @@ async function check(
   if (canDraw) await testGraphicsLoss(outputs, folder, result);
   step = "crashing the control page";
   await testControlCrash(control, outputs, result);
+  // After the crash, because a page that was loaded again must be locked down too.
+  step = "trying to reach the network";
+  await testNetwork(control, "control", problems);
+  if (first && !first.isDestroyed()) await testNetwork(first, "output", problems);
 
   /** The real show, with the camera on. */
   async function testShow(): Promise<void> {
@@ -406,9 +494,16 @@ async function check(
       if (window) result.screenshots.push(await capture(window, `show-output-${projectorId}`, folder));
     }
     for (const shot of result.screenshots.slice(-1 - placements.length)) if (!shot.painted) problems.push(`${shot.name}: nothing was painted`);
+    step = "losing the graphics process while tracking";
+    if (tracking.ok) await testTrackingAfterGraphicsLoss(control, result);
     // Stop the camera and the model before the app closes.
     await writeFile(store.path, original);
     await until(() => store.current?.tracking.enabled === false, 3000);
+    // The next test presses a key on an output, which a page that is still loading would miss.
+    if ((await until(() => outputs.describe().every(({ picture }) => picture === "ok"), RECOVER_MS)) === null) {
+      problems.push("An output did not draw again after the graphics process stopped during the show");
+    }
+    expected.graphics = false;
   }
 
   // Before the show starts, because drawing it without a graphics card leaves no time for anything else.
@@ -422,7 +517,6 @@ async function check(
   if (canDraw) await testShow();
 
   step = "closing the outputs";
-
   if (first && !first.isDestroyed()) {
     first.webContents.sendInputEvent({ type: "keyDown", keyCode: "Escape" });
     result.escapeCloses = (await until(() => !outputs.isOpen, 3000)) !== null;
@@ -471,11 +565,14 @@ export async function runSelfTest(input: {
     escapeUnderOutput: null,
     videoPlays: false,
     tracking: null,
+    trackingAfterGraphicsLoss: null,
+    stopped: [],
     licences: null,
     problems: [],
     notTested: [],
   };
   await mkdir(input.folder, { recursive: true });
+  watchProcesses(input.control, input.outputs, result);
   try {
     await Promise.race([
       check(input, result),
