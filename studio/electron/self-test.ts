@@ -11,6 +11,8 @@ const PAINT_MS = 45_000;
 const WHOLE_TEST_MS = 840_000;
 /** Loading the pose model without a graphics card is slow. */
 const TRACKING_MS = 360_000;
+/** The app looks for a camera again every five seconds, and a slow computer can need more than one try. */
+const CAMERA_RETRY_MS = 60_000;
 /** The page gets its own time to recover, then the app loads it again. */
 const RECOVER_MS = 90_000;
 /** Enough for Chromium to give up on the graphics driver, if the app let it. */
@@ -126,6 +128,8 @@ async function capture(window: BrowserWindow, name: string, folder: string): Pro
   return { name, file, ...image.getSize(), painted: true };
 }
 
+/** What the test is doing, so that a crash report says when it happened. */
+let step = "starting";
 /** Set while the test breaks something on purpose, and when there are no graphics to complain about. */
 const expected = { crash: false, graphics: false };
 const ABOUT_GRAPHICS = /webgl|graphics|3D pictures/i;
@@ -140,7 +144,7 @@ function collectProblems(window: BrowserWindow, name: string, problems: string[]
     problems.push(`${name}: could not load ${address}: ${text} (${code})`);
   });
   window.webContents.on("render-process-gone", (_event, details) => {
-    if (!expected.crash) problems.push(`${name}: the page crashed: ${details.reason}`);
+    if (!expected.crash) problems.push(`${name}: the page crashed while ${step}: ${details.reason} (${details.exitCode})`);
   });
   window.webContents.on("preload-error", (_event, _path, error) => {
     problems.push(`${name}: preload failed: ${error.message}`);
@@ -180,17 +184,19 @@ async function testVideo(window: BrowserWindow): Promise<string> {
   })`)) as string;
 }
 
-/** Waits until the panel says how many pictures a second the pose model handles. */
+/** Waits until the panel says how many pictures a second the pose model handles. An error must clear by itself. */
 async function testTracking(control: BrowserWindow): Promise<{ ok: boolean; text: string }> {
   const started = performance.now();
   let text = "";
+  let failing: number | null = null;
   while (performance.now() - started < TRACKING_MS) {
     const seen = (await control.webContents.executeJavaScript(`(() => {
       const line = document.querySelector('#side p.note[role="status"]');
       return { text: line?.textContent ?? "", bad: line?.classList.contains("bad") ?? false };
     })()`)) as { text: string; bad: boolean };
     text = seen.text;
-    if (seen.bad) return { ok: false, text };
+    if (!seen.bad) failing = null;
+    else if (performance.now() - (failing ??= performance.now()) > CAMERA_RETRY_MS) return { ok: false, text };
     if (text.includes("pictures a second")) return { ok: true, text };
     await wait(250);
   }
@@ -317,6 +323,7 @@ async function check(
   if (x11Restart(process.argv)) problems.push("The app is using Wayland, where it cannot choose a display for each output");
   result.screenshots.push(await capture(control, "control", folder));
 
+  step = "opening the outputs";
   const { current } = store;
   if (!current) throw new Error(`No usable settings: ${store.problem ?? "the file is missing"}`);
   const placements = outputs.openAll(current);
@@ -344,6 +351,7 @@ async function check(
     if (!result.relayWorks) problems.push("A message from the control window did not reach the output");
   }
 
+  step = "editing the settings";
   // Edits the file the way a person or an agent would, then puts it back.
   const original = await readFile(store.path, "utf8");
   const edited = JSON.parse(original) as Settings;
@@ -376,7 +384,9 @@ async function check(
     if (!same) problems.push(`output ${projectorId}: covers ${JSON.stringify(bounds)}, but its display is ${JSON.stringify(display)}`);
   }
 
+  step = "losing the graphics process";
   if (canDraw) await testGraphicsLoss(outputs, folder, result);
+  step = "crashing the control page";
   await testControlCrash(control, outputs, result);
 
   /** The real show, with the camera on. */
@@ -403,11 +413,15 @@ async function check(
 
   // Before the show starts, because drawing it without a graphics card leaves no time for anything else.
   // An output that cannot draw is loaded again now and then, which would stop the video.
+  step = "playing the video";
   const video = await testVideo(canDraw && first ? first : control);
   result.videoPlays = video === "ok";
   if (!result.videoPlays) problems.push(video);
 
+  step = "running the show";
   if (canDraw) await testShow();
+
+  step = "closing the outputs";
 
   if (first && !first.isDestroyed()) {
     first.webContents.sendInputEvent({ type: "keyDown", keyCode: "Escape" });
