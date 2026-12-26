@@ -734,9 +734,9 @@ int main(int Argc, char** Argv)
 		Expect(!Written && Exit != 0 && Exit != -1, "writing to a program that quit is an error, not a crash", Child.Error() + ", exit " + std::to_string(Exit));
 	}
 	{
-		const int Open = OpenHandles();
 		StarProcess Child;
-		bool Started = false;
+		bool Started = Child.Start(StarTool("missing"), {}, StarProcess::Pipe::Output); // Windows keeps handles from the first time
+		const int Open = OpenHandles();
 		for (int Round = 0; Round < 40; ++Round)
 		{
 			Started = Child.Start(StarTool("missing"), {}, Round % 2 ? StarProcess::Pipe::Input : StarProcess::Pipe::Output) || Started;
