@@ -31,6 +31,7 @@ On the Mac that built 0.1.1, `Saved/` holds more. Git ignores it, so it exists o
 - **Do not run `scripts/package-mac.sh` while `ProjectVersion` is 0.1.1.** It deletes the finished zip.
 - The tag `v0.1.1` does not exist yet. It belongs on `54cfa8b`, not on the newest commit. The app was built from `12629bb`, and only documents changed between the two.
 - Publish 0.1.1 as a pre-release first. Make it the main download after Sam has downloaded it with a browser and it opens. Then add a link to it on the 0.1.0 page.
+- The download part of `README.md` describes 0.1.0 for now. When 0.1.1 is out, remove the FFmpeg step, say that nothing else has to be installed, and name `LICENSE.txt` beside the app. The text from `b442ace` is ready for that.
 - Sam has not answered whether `Packaging/LICENSE.txt` is right. It rules out liability for Epic, but not for Sam. The suggested line is "The makers of StarSpace are not liable for any damage that comes from using it." The zip holds a copy of this file, so a change means a new zip and a new checksum.
 - Sam declined to let an agent control the StarSpace window. The camera and the file picker need a person: press **C** and **N**, then **V** once to choose and once to cancel.
 - Two agents reviewed the Linux code, but nobody has reviewed the finished Linux package. That review failed when the network did.

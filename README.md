@@ -17,19 +17,20 @@ The Unreal app described below is separate, and its download is for Macs only.
 
 ## Download the Unreal app
 
-[Releases](https://github.com/ThatGuySam/oklathon-demo-2026/releases) have a ready-to-run app for **Apple silicon Macs on macOS 14 or later**. Nothing else has to be installed. Take version 0.1.1 or later, because 0.1.0 came without FFmpeg and cannot play or record video by itself.
+[Releases](https://github.com/ThatGuySam/oklathon-demo-2026/releases) have a ready-to-run app for **Apple silicon Macs on macOS 14 or later**. It does not need Unreal Engine or Xcode. The newest one is 0.1.0, which came without FFmpeg. Version 0.1.1 has FFmpeg inside, but it is not published yet.
 
-1. Download and unzip the macOS file, then move `StarSpace.app` to Applications. The terms are in `LICENSE.txt` beside it.
-2. Open it. macOS blocks it the first time because the app is not notarized by Apple. Go to **System Settings → Privacy & Security** and choose **Open Anyway**.
-3. Press **V** to choose a video.
+1. Install FFmpeg with `brew install ffmpeg`. Video and recording do not work in 0.1.0 without it.
+2. Download and unzip the macOS file, then move `StarSpace.app` to Applications.
+3. Open it. macOS blocks it the first time because the app is not notarized by Apple. Go to **System Settings → Privacy & Security** and choose **Open Anyway**.
+4. Press **V** to choose a video.
 
-If the app says "This copy of StarSpace is incomplete", part of it is missing or damaged. Download it again.
+From 0.1.1 on: if the app says "This copy of StarSpace is incomplete", part of it is missing or damaged. Download it again.
 
 The downloaded app keeps recordings in `~/Library/Application Support/Epic/StarSpace/Saved/Movies` and corners in `Saved/StarSpace` beside it. A copy run from source uses `Saved` in this repository instead, so the two do not share corners.
 
 | Platform | Status |
 |---|---|
-| macOS, Apple silicon | Available |
+| macOS, Apple silicon | Available as 0.1.0 |
 | macOS, Intel | Not built. The FFmpeg inside the app is for Apple silicon only |
 | Windows | Not built yet. All code, the settings and the package script are written. Still needs a Windows PC with Unreal Engine |
 | Linux, x86_64 | Not published yet. A first version passed its tests on one PC with Arch Linux and an NVIDIA GTX 1070. With an AMD or Intel card it will record MPEG-4, not H.264 |
