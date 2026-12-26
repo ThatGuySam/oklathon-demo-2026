@@ -5,7 +5,7 @@
 - `Why it matters:` The operator needs a clean projector output and a manual fallback at the venue.
 - `Go deeper:` [Project contract](PROJECT.md).
 
-StarSpace is an Unreal Engine 5.9 app. The download is for **Macs only**. A first Linux version passed its smoke test on one PC, but is not published yet. The building is estimated from photos, and nothing has been measured with a projector or at the venue yet.
+StarSpace is an Unreal Engine 5.9 app. The download is for **Macs only**. A first Linux version passed its tests on one PC, but is not published yet. The building is estimated from photos, and nothing has been measured with a projector or at the venue yet.
 
 ## StarSpace Studio, for Windows, Mac and Linux
 
@@ -32,7 +32,7 @@ The downloaded app keeps recordings in `~/Library/Application Support/Epic/StarS
 | macOS, Apple silicon | Available |
 | macOS, Intel | Not built. The FFmpeg inside the app is for Apple silicon only |
 | Windows | Not built yet. All code, the settings and the package script are written. Still needs a Windows PC with Unreal Engine |
-| Linux, x86_64 | Not published yet. Built and passed its smoke test on one PC with Arch Linux and an NVIDIA GTX 1070. Its other tests still wait. With an AMD or Intel card it will record MPEG-4, not H.264 |
+| Linux, x86_64 | Not published yet. A first version passed its tests on one PC with Arch Linux and an NVIDIA GTX 1070. With an AMD or Intel card it will record MPEG-4, not H.264 |
 | iPad | Not ready. The code links, unsigned, but cannot play, record or open files yet, and it has never run on an iPad. It needs its own video player, because iOS cannot run FFmpeg, touch controls and tests on a real iPad |
 
 StarSpace uses Unreal® Engine. Unreal® is a trademark or registered trademark of Epic Games, Inc. in the United States of America and elsewhere.

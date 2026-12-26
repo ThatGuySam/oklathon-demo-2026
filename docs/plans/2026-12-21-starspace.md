@@ -3,7 +3,49 @@
 - `Tease:` One native Unreal Engine 5.9 Mac project.
 - `Lede:` Run the show on one projector or rehearse against the building.
 - `Why it matters:` Switching views should keep the same content and logo placement.
-- `Go deeper:` See the [research](../research/) and [project contract](../../PROJECT.md).
+- `Go deeper:` Restart at [Parked](#parked-2026-12-26). See the [research](../research/) and [project contract](../../PROJECT.md).
+
+## Parked 2026-12-26
+
+This is the place to restart the Unreal app: ready-made versions for Mac, Windows, Linux and iPad, with FFmpeg inside. The [Studio plan](2026-12-22-studio.md) is separate work by another session. It says that Sam paused all StarSpace work on 2026-12-23 as low priority.
+
+**Mac 0.1.1 is finished and tested, but not published.** The public download is still 0.1.0, which needs FFmpeg installed separately. A first Linux version passed its tests and must be built again from newer code. The Windows app has never been built. The iPad program links, but is not an app yet.
+
+### Read next
+
+- [Proof for macOS 0.1.1](#proof-for-macos-011): the file, its checksum, what was tested and what was not.
+- [Linux app](#linux-app): the test results of the first Linux version.
+- [Windows app files](#windows-app-files-2026-12-23): what is written, and what no Windows PC has seen.
+- [iPad code](#ipad-code): what is missing before it is an app.
+- [Project contract](../../PROJECT.md): the package commands and the release steps.
+
+On the Mac that built 0.1.1, `Saved/` holds more. Git ignores it, so it exists only there:
+
+- `Saved/Release/0.1.1/`: the finished zip and its checksum. `Saved/Release/notes-v0.1.1.md` is the text for its release page.
+- `Saved/Port/design/contract.md`: the design for all four systems and the order of the work.
+- `Saved/Port/windows-draft/README.md`: the steps for Sam on a Windows PC and the Windows release text. Its files are in the repository already.
+- `Saved/Port/linux-draft/README.md`: the Linux release text and the libraries it needs. Do not copy code from these folders. The repository is newer.
+
+### Not written down elsewhere
+
+- **Do not run `scripts/package-mac.sh` while `ProjectVersion` is 0.1.1.** It deletes the finished zip.
+- The tag `v0.1.1` does not exist yet. It belongs on `54cfa8b`, not on the newest commit. The app was built from `12629bb`, and only documents changed between the two.
+- Publish 0.1.1 as a pre-release first. Make it the main download after Sam has downloaded it with a browser and it opens. Then add a link to it on the 0.1.0 page.
+- Sam has not answered whether `Packaging/LICENSE.txt` is right. It rules out liability for Epic, but not for Sam. The suggested line is "The makers of StarSpace are not liable for any damage that comes from using it." The zip holds a copy of this file, so a change means a new zip and a new checksum.
+- Sam declined to let an agent control the StarSpace window. The camera and the file picker need a person: press **C** and **N**, then **V** once to choose and once to cancel.
+- Two agents reviewed the Linux code, but nobody has reviewed the finished Linux package. That review failed when the network did.
+
+### Next
+
+1. **Windows and Linux code on GitHub.** The push of this section starts the Native workflow for the first time. Read it with `gh run list --workflow native.yml` and fix what it finds. It is the first time that Microsoft's compiler sees this code.
+2. **Mac 0.1.1.** Needs Sam's answer on the licence. Then publish it as above.
+3. **Linux.** Build the package again from the newest commit on the Linux PC, repeat its tests, have it reviewed and publish it.
+4. **Windows.** Needs a Windows PC, Sam's own or a rented one for roughly $7 to $10. A rented one that is left on costs about $39 a day.
+5. **iPad.** Needs an iPad with iPadOS 27, a USB-C to HDMI adapter, a projector and Sam's Apple signing. First see whether Unreal can show the picture on a second screen. If it cannot, stop there.
+
+### Thread
+
+Claude Code session `464984e8-f299-4e84-9665-4ab569b77083` holds the work from the first Mac build to this section.
 
 ## Design and sequence
 
@@ -100,10 +142,10 @@ A packaged app differs from `UnrealEditor -game` in ways that needed changes:
 |---|---|---|
 | macOS, Apple silicon | Packaged with `scripts/package-mac.sh` | A Developer ID certificate to remove the first-launch warning |
 | iPad | Links, but is not an app yet | Its own video player and file picker, touch controls and a real iPad |
-| Linux | Built once and passed its smoke test on one PC. Not published | A new build from this repository, and the rest of its tests |
+| Linux | Built once and passed its tests on one PC. Not published | A new build from this repository, tested again |
 | Windows | Not built. All code, the settings and the package script are written | A Windows PC with Unreal and Visual Studio 2026. Epic does not support building for Windows from a Mac |
 
-The rows for iPad, Linux and Windows show 2026-12-23. [Linux and iPad code](#linux-and-ipad-code-started-2026-12-23) has the details.
+The rows for iPad, Linux and Windows show 2026-12-26. [Linux and iPad code](#linux-and-ipad-code-started-2026-12-23) has the details.
 
 ### Proof for macOS 0.1.0
 
@@ -315,8 +357,18 @@ Not tested: the real Mac panel with a mouse and keys after this change.
 |---|---|
 | Package script, with every check in it | Passes, in 16 minutes with most files already cached |
 | Smoke test of that package, without a window | PASS |
+| The same with an empty home folder and a false `ffmpeg` on the path, 2026-12-24 | PASS. It used only the FFmpeg inside the package |
+| Smoke test in a window on a private desktop, 2026-12-24 | PASS |
+| File picker: none on the desktop, a stand-in, and the real desktop portal | A clear message, cancel, and a chosen video that plays. The keys work after each |
+| Camera, with made-up cameras | Both working ones show a picture. The busy one gives its error |
+| Recording | H.264 with the NVIDIA card. MPEG-4 without its encoder, and the app says so |
+| Closing the window | Ends with code 0, and FFmpeg is gone within 40 ms |
 
 That app lacks the later fixes for recording and looping, the changes to the camera code and the new checks in the package script. **Build and test it again from this repository before a release.**
+
+The stricter library check from [the review](#review-of-the-linux-and-ipad-code) stopped at two harmless files of the real package. One is a line of text named `libmsquic.so`. The other is Unreal's ONNX Runtime, which needs `libstdc++`. The check now allows both. On 2026-12-26 its lines ran alone on that package: the old ones stop, the new ones pass.
+
+Not tested: another Linux system, an AMD or Intel card, a real webcam, a projector, a second screen, and a run longer than two minutes. Nobody looked at the screenshots of the window test, because they were deleted with the test folder.
 
 | Check on this Mac, 2026-12-23 | Result |
 |---|---|
@@ -382,7 +434,7 @@ Two reviewers read the five commits from `29538b5` to `b653258`. Each finding wa
 | iOS Shipping and Mac Shipping builds | Both link. The iPad program is unsigned |
 | Native tests | 31 process, video and recording checks and 26 calibration checks pass |
 
-Not tested: a real camera, the changed `StarCameraFFmpeg.cpp` on Windows or Linux, and `package-linux.sh` on Linux since the change. Its library check has never read the `.so` files of the real package. If it stops there, look at the libraries it names first.
+Not tested: a real camera, the changed `StarCameraFFmpeg.cpp` on Windows or Linux, and `package-linux.sh` on Linux since the change.
 
 One small thing stays. If **N** is pressed several times while macOS asks for permission, it counts once. The 900 runs leave that question out.
 
