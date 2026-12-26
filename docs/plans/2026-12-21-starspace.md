@@ -35,14 +35,14 @@ On the Mac that built 0.1.1, `Saved/` holds more. Git ignores it, so it exists o
 - Sam has not answered whether `Packaging/LICENSE.txt` is right. It rules out liability for Epic, but not for Sam. The suggested line is "The makers of StarSpace are not liable for any damage that comes from using it." The zip holds a copy of this file, so a change means a new zip and a new checksum.
 - Sam declined to let an agent control the StarSpace window. The camera and the file picker need a person: press **C** and **N**, then **V** once to choose and once to cancel.
 - Two agents reviewed the Linux code, but nobody has reviewed the finished Linux package. That review failed when the network did.
+- The page of the `ffmpeg-9.0.3` release still says that its Windows programs have not run on Windows. They now have, in GitHub's tests, but not on a normal PC. Correct it with the next release.
 
 ### Next
 
-1. **Windows and Linux code on GitHub.** The push of this section starts the Native workflow for the first time. Read it with `gh run list --workflow native.yml` and fix what it finds. It is the first time that Microsoft's compiler sees this code.
-2. **Mac 0.1.1.** Needs Sam's answer on the licence. Then publish it as above.
-3. **Linux.** Build the package again from the newest commit on the Linux PC, repeat its tests, have it reviewed and publish it.
-4. **Windows.** Needs a Windows PC, Sam's own or a rented one for roughly $7 to $10. A rented one that is left on costs about $39 a day.
-5. **iPad.** Needs an iPad with iPadOS 27, a USB-C to HDMI adapter, a projector and Sam's Apple signing. First see whether Unreal can show the picture on a second screen. If it cannot, stop there.
+1. **Mac 0.1.1.** Needs Sam's answer on the licence. Then publish it as above.
+2. **Linux.** Build the package again from the newest commit on the Linux PC, repeat its tests, have it reviewed and publish it.
+3. **Windows.** The code that needs no Unreal [passes its tests on GitHub's Windows machine](#first-run-on-windows-2026-12-26). The app itself needs a Windows PC, Sam's own or a rented one for roughly $7 to $10. A rented one that is left on costs about $39 a day.
+4. **iPad.** Needs an iPad with iPadOS 27, a USB-C to HDMI adapter, a projector and Sam's Apple signing. First see whether Unreal can show the picture on a second screen. If it cannot, stop there.
 
 ### Thread
 
@@ -216,7 +216,7 @@ A review of 0.1.1 found the looping fault, a wrong recording time in the notes, 
 
 ### Windows helper code, 2026-12-23
 
-`Windows/StarProcessWindows.cpp` starts FFmpeg on Windows. The Native workflow builds it with Microsoft's compiler and tests it on GitHub, beside the Linux code. **It has not run on Windows yet.** The first run of that workflow is the first time. This is what it is written to do:
+`Windows/StarProcessWindows.cpp` starts FFmpeg on Windows. The Native workflow builds it with Microsoft's compiler and tests it on GitHub, beside the Linux code. It [passed there on 2026-12-26](#first-run-on-windows-2026-12-26). This is what it is written to do:
 
 - FFmpeg gets its own pipes and nothing else the app has open, and no window appears.
 - If the app dies, Windows ends every FFmpeg that is playing. One that is recording still completes its file.
@@ -441,7 +441,7 @@ One small thing stays. If **N** is pressed several times while macOS asks for pe
 
 ### Windows app files, 2026-12-23
 
-The file picker, the settings, an icon and `scripts/package-windows.ps1` are in the repository. **Nothing here has run on Windows, and the Windows app has never been built.** Expect fixes on the first real build.
+The file picker, the settings, an icon and `scripts/package-windows.ps1` are in the repository. **The Windows app has never been built,** and only the first part of the package script has run on Windows. Expect fixes on the first real build.
 
 - Use Visual Studio 2026 with the v14.50 C++ tools. Visual Studio 2022 is too old for the package: Unreal's starter wants Microsoft's C++ files at 14.50.35719 or newer.
 - The package script first lists everything the PC still needs, and stops. The Native workflow starts it on GitHub's Windows machine, which has no Unreal, to see that it gets that far.
@@ -456,6 +456,19 @@ The file picker, the settings, an icon and `scripts/package-windows.ps1` are in 
 | The new recording check of `package-mac.sh`, alone, on five made-up folders | Only the one with two H.264 files passes |
 | Editor build with the new settings, then the smoke test, `-RenderOffScreen` at 1600x900, 1080p60 `.mts` clip | PASS. 113 pictures, two loops, every step is 2, none repeats. Screenshots looked at by eye |
 
-Not tested: everything on Windows, and `package-mac.sh` as a whole since the change.
+Not tested: the file picker, the settings and the icon on Windows, and `package-mac.sh` as a whole since the change.
 
-Next: push, wait for the Native workflow to pass on Windows, then build on a Windows PC.
+### First run on Windows, 2026-12-26
+
+The Native workflow ran for the first time after the push. It has no Unreal, no webcam and no graphics card.
+
+| Check on GitHub's machines | Result |
+|---|---|
+| Microsoft's compiler, with every warning counted as an error | Builds |
+| Windows tests at `444dcba` ([run](https://github.com/ThatGuySam/oklathon-demo-2026/actions/runs/51990739974)) | All pass but one. After 40 failed starts, 17 more handles were open |
+| The same at `864959b` ([run](https://github.com/ThatGuySam/oklathon-demo-2026/actions/runs/51991067355)), where the test counts after the first failed start | All pass, 0 more open after 40 rounds. Windows opens those handles once, so nothing leaked |
+| Recording on Windows | H.264, also from a 5K picture and a tall 4K one |
+| `package-windows.ps1` in both PowerShells | Stops with its list of what is missing, as it should |
+| Linux tests | All pass both times |
+
+Next: build on a Windows PC.
