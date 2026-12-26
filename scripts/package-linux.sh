@@ -61,10 +61,12 @@ python3 "$root/scripts/check-package.py" "$package" "$HOME" "$root" "$engine"
 if find "$package" -name '*.debug' -o -name '*.sym' -o -name '*.psym' | grep .; then
   die "debug files do not belong in the package"
 fi
-# Every desktop Linux has glibc, and libgcc_s, which glibc's own packages require. Anything else must come with the app.
-system='ld-linux-x86-64\.so\.2|lib(c|m|dl|rt|pthread|util|resolv|gcc_s)\.so\.[0-9]+'
+# Every desktop Linux has glibc, and libgcc_s, which glibc's own packages require. Unreal's ONNX Runtime also needs
+# libstdc++, which the Mesa graphics drivers bring. Anything else must come with the app.
+system='ld-linux-x86-64\.so\.2|lib(c|m|dl|rt|pthread|util|resolv|gcc_s|stdc\+\+)\.so\.[0-9]+'
 missing=
 while IFS= read -r file; do
+  [ "$(head -c 5 "$file")" != INPUT ] || continue # Epic's libmsquic.so is a line of text that names the real file
   needed=$(readelf -d "$file" | sed -n 's/.*(NEEDED).*\[\(.*\)\]/\1/p') || die "readelf cannot read $file"
   for library in $needed; do
     [[ $library =~ ^($system)$ ]] || [ -n "$(find "$package" -name "$library" -print -quit)" ] ||
